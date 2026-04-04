@@ -1,0 +1,109 @@
+# env-check
+
+Minimal startup validation for Node environment variables.
+
+`env-check` is for one job: validate `process.env` before your app does real work. It keeps the API small, returns typed values, and throws one readable error instead of letting config problems explode halfway through boot.
+
+The GitHub repo is `env-check`. The npm package is currently scoped as `@naloam/env-check` because the unscoped `env-check` name is already taken on npm.
+
+## Install
+
+```bash
+npm install @naloam/env-check
+```
+
+If you use `dotenv`, load it first and validate immediately after:
+
+```ts
+import "dotenv/config";
+import {
+  boolean,
+  email,
+  enumValue,
+  number,
+  url,
+  validateEnv,
+} from "@naloam/env-check";
+
+export const env = validateEnv(
+  {
+    ADMIN_EMAIL: email().optional(),
+    API_BASE_URL: url().describe("Primary upstream API base URL."),
+    APP_ENV: enumValue(["development", "test", "production"]),
+    ENABLE_METRICS: boolean().default(false),
+    PORT: number().int().min(1).max(65535).default(3000),
+  },
+  {
+    env: process.env,
+    source: ".env",
+  },
+);
+```
+
+## API
+
+Core validators:
+
+- `string()`
+- `number()`
+- `boolean()`
+- `url()`
+- `email()`
+- `enumValue([...])`
+
+Shared modifiers:
+
+- `.optional()`
+- `.default(value)`
+- `.describe(text)`
+- `.example(value)`
+
+String guards:
+
+- `.minLength(value)`
+- `.maxLength(value)`
+- `.pattern(regex, label?)`
+
+Number guards:
+
+- `.min(value)`
+- `.max(value)`
+- `.int()`
+
+Entry points:
+
+- `validateEnv(schema, options)` throws `EnvCheckError` on failure
+- `safeValidateEnv(schema, options)` returns `{ success, data | issues }`
+- `formatEnvIssues(issues, options)` renders a readable error string
+
+## Error Output
+
+When validation fails, startup gets one aggregated error:
+
+```text
+Environment validation failed.
+
+- API_BASE_URL is invalid. Expected a valid URL. Received "localhost:3000".
+- APP_ENV is invalid. Expected one of: development, test, production. Received "staging".
+- API_KEY is invalid. Expected a lowercase slug. Received "[redacted]".
+
+Fix the variables above in .env, then restart the app.
+```
+
+Sensitive-looking keys such as `API_KEY`, `TOKEN`, or `PASSWORD` are redacted in formatted error output.
+
+## Non-Goals
+
+- loading `.env` files for you
+- framework-specific integrations
+- async validation
+- a CLI or config generator
+
+## Development
+
+```bash
+npm install
+npm run check
+```
+
+The main local example lives at [`examples/basic.ts`](/Users/che1sy/Projects/env-check/examples/basic.ts).

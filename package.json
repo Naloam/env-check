@@ -34,6 +34,14 @@
   ],
   "author": "Naloam",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Naloam/env-check.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Naloam/env-check/issues"
+  },
+  "homepage": "https://github.com/Naloam/env-check#readme",
   "engines": {
     "node": ">=18"
   },
