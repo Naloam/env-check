@@ -1,0 +1,63 @@
+import { EnvCheckError, type ValidationIssue } from "./error";
+import type { EnvSchema, InferSchema } from "./rules";
+
+export interface ValidateEnvOptions {
+  env?: Record<string, string | undefined>;
+}
+
+export type SafeValidateEnvResult<TSchema extends EnvSchema> =
+  | {
+      success: true;
+      data: InferSchema<TSchema>;
+    }
+  | {
+      success: false;
+      issues: ValidationIssue[];
+    };
+
+export function safeValidateEnv<TSchema extends EnvSchema>(
+  schema: TSchema,
+  options: ValidateEnvOptions = {},
+): SafeValidateEnvResult<TSchema> {
+  const env = options.env ?? process.env;
+  const issues: ValidationIssue[] = [];
+  const data = {} as InferSchema<TSchema>;
+
+  for (const key of Object.keys(schema) as Array<keyof TSchema>) {
+    const rule = schema[key];
+    if (!rule) {
+      continue;
+    }
+    const previousIssueCount = issues.length;
+    const value = rule.parse(String(key), env[String(key)], issues);
+
+    if (issues.length === previousIssueCount) {
+      (data as Record<string, unknown>)[String(key)] = value;
+    }
+  }
+
+  if (issues.length > 0) {
+    return {
+      issues,
+      success: false,
+    };
+  }
+
+  return {
+    data,
+    success: true,
+  };
+}
+
+export function validateEnv<TSchema extends EnvSchema>(
+  schema: TSchema,
+  options: ValidateEnvOptions = {},
+): InferSchema<TSchema> {
+  const result = safeValidateEnv(schema, options);
+
+  if (!result.success) {
+    throw new EnvCheckError(result.issues);
+  }
+
+  return result.data;
+}

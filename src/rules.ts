@@ -1,0 +1,705 @@
+import type { ValidationIssue, ValidationIssueCode } from "./error";
+
+interface CommonRuleState<TParsed> {
+  optional: boolean;
+  defaultValue?: TParsed;
+  description?: string;
+  example?: string;
+}
+
+interface StringRuleState {
+  minLength?: number;
+  maxLength?: number;
+  pattern?: RegExp;
+  patternLabel?: string;
+}
+
+interface NumberRuleState {
+  min?: number;
+  max?: number;
+  intOnly?: boolean;
+}
+
+type ResolvedRaw<TParsed> =
+  | { kind: "value"; raw: string }
+  | { kind: "default"; value: TParsed }
+  | { kind: "undefined" }
+  | { kind: "missing" };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+const BOOLEAN_TRUE_VALUES = new Set(["1", "true", "yes", "on"]);
+const BOOLEAN_FALSE_VALUES = new Set(["0", "false", "no", "off"]);
+
+export interface EnvRule<TOutput> {
+  readonly _output?: TOutput;
+  parse(
+    key: string,
+    raw: string | undefined,
+    issues: ValidationIssue[],
+  ): TOutput | undefined;
+}
+
+export type InferRule<TRule> = TRule extends EnvRule<infer TOutput>
+  ? TOutput
+  : never;
+
+export type EnvSchema = Record<string, EnvRule<unknown>>;
+
+export type InferSchema<TSchema extends EnvSchema> = {
+  [TKey in keyof TSchema]: InferRule<TSchema[TKey]>;
+};
+
+abstract class BaseRule<TParsed, TOutput> implements EnvRule<TOutput> {
+  public declare readonly _output?: TOutput;
+
+  protected constructor(
+    protected readonly rule: string,
+    protected readonly common: CommonRuleState<TParsed>,
+  ) {}
+
+  public abstract parse(
+    key: string,
+    raw: string | undefined,
+    issues: ValidationIssue[],
+  ): TOutput | undefined;
+
+  protected resolveRaw(
+    key: string,
+    raw: string | undefined,
+    issues: ValidationIssue[],
+    expected: string,
+  ): ResolvedRaw<TParsed> {
+    if (raw !== undefined) {
+      return { kind: "value", raw };
+    }
+
+    if (this.common.defaultValue !== undefined) {
+      return { kind: "default", value: this.common.defaultValue };
+    }
+
+    if (this.common.optional) {
+      return { kind: "undefined" };
+    }
+
+    this.pushIssue(issues, {
+      code: "missing",
+      expected,
+      key,
+      message: `${key} is required.`,
+    });
+    return { kind: "missing" };
+  }
+
+  protected pushIssue(
+    issues: ValidationIssue[],
+    issue: Omit<ValidationIssue, "rule" | "description" | "example">,
+  ): void {
+    const nextIssue: ValidationIssue = {
+      ...issue,
+      rule: this.rule,
+    };
+
+    if (this.common.description !== undefined) {
+      nextIssue.description = this.common.description;
+    }
+
+    if (this.common.example !== undefined) {
+      nextIssue.example = this.common.example;
+    }
+
+    issues.push(nextIssue);
+  }
+}
+
+export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
+  public constructor(
+    private readonly state: StringRuleState = {},
+    common: CommonRuleState<string> = { optional: false },
+  ) {
+    super("string", common);
+  }
+
+  public optional(): StringRule<TOutput | undefined> {
+    return new StringRule<TOutput | undefined>(this.state, {
+      ...this.common,
+      optional: true,
+    });
+  }
+
+  public default(value: string): StringRule<Exclude<TOutput, undefined>> {
+    return new StringRule<Exclude<TOutput, undefined>>(this.state, {
+      ...this.common,
+      defaultValue: value,
+      optional: false,
+    });
+  }
+
+  public describe(description: string): StringRule<TOutput> {
+    return new StringRule<TOutput>(this.state, {
+      ...this.common,
+      description,
+    });
+  }
+
+  public example(example: string): StringRule<TOutput> {
+    return new StringRule<TOutput>(this.state, {
+      ...this.common,
+      example,
+    });
+  }
+
+  public minLength(minLength: number): StringRule<TOutput> {
+    return new StringRule<TOutput>(
+      {
+        ...this.state,
+        minLength,
+      },
+      this.common,
+    );
+  }
+
+  public maxLength(maxLength: number): StringRule<TOutput> {
+    return new StringRule<TOutput>(
+      {
+        ...this.state,
+        maxLength,
+      },
+      this.common,
+    );
+  }
+
+  public pattern(pattern: RegExp, label?: string): StringRule<TOutput> {
+    return new StringRule<TOutput>(
+      {
+        ...this.state,
+        pattern,
+        ...(label !== undefined ? { patternLabel: label } : {}),
+      },
+      this.common,
+    );
+  }
+
+  public parse(
+    key: string,
+    raw: string | undefined,
+    issues: ValidationIssue[],
+  ): TOutput | undefined {
+    const resolved = this.resolveRaw(key, raw, issues, "a string");
+
+    if (resolved.kind === "default") {
+      return resolved.value as TOutput;
+    }
+
+    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+      return undefined;
+    }
+
+    const value = resolved.raw;
+
+    if (
+      this.state.minLength !== undefined &&
+      value.length < this.state.minLength
+    ) {
+      this.pushIssue(issues, {
+        code: "too_small",
+        expected: `at least ${this.state.minLength} characters`,
+        key,
+        message: `${key} must be at least ${this.state.minLength} characters long.`,
+        received: value,
+      });
+      return undefined;
+    }
+
+    if (
+      this.state.maxLength !== undefined &&
+      value.length > this.state.maxLength
+    ) {
+      this.pushIssue(issues, {
+        code: "too_big",
+        expected: `at most ${this.state.maxLength} characters`,
+        key,
+        message: `${key} must be at most ${this.state.maxLength} characters long.`,
+        received: value,
+      });
+      return undefined;
+    }
+
+    if (this.state.pattern) {
+      this.state.pattern.lastIndex = 0;
+      if (!this.state.pattern.test(value)) {
+        this.pushIssue(issues, {
+          code: "invalid_format",
+          expected: this.state.patternLabel ?? `pattern ${this.state.pattern}`,
+          key,
+          message: `${key} does not match the expected pattern.`,
+          received: value,
+        });
+        return undefined;
+      }
+    }
+
+    return value as TOutput;
+  }
+}
+
+export class NumberRule<TOutput = number> extends BaseRule<number, TOutput> {
+  public constructor(
+    private readonly state: NumberRuleState = {},
+    common: CommonRuleState<number> = { optional: false },
+  ) {
+    super("number", common);
+  }
+
+  public optional(): NumberRule<TOutput | undefined> {
+    return new NumberRule<TOutput | undefined>(this.state, {
+      ...this.common,
+      optional: true,
+    });
+  }
+
+  public default(value: number): NumberRule<Exclude<TOutput, undefined>> {
+    return new NumberRule<Exclude<TOutput, undefined>>(this.state, {
+      ...this.common,
+      defaultValue: value,
+      optional: false,
+    });
+  }
+
+  public describe(description: string): NumberRule<TOutput> {
+    return new NumberRule<TOutput>(this.state, {
+      ...this.common,
+      description,
+    });
+  }
+
+  public example(example: string): NumberRule<TOutput> {
+    return new NumberRule<TOutput>(this.state, {
+      ...this.common,
+      example,
+    });
+  }
+
+  public min(min: number): NumberRule<TOutput> {
+    return new NumberRule<TOutput>(
+      {
+        ...this.state,
+        min,
+      },
+      this.common,
+    );
+  }
+
+  public max(max: number): NumberRule<TOutput> {
+    return new NumberRule<TOutput>(
+      {
+        ...this.state,
+        max,
+      },
+      this.common,
+    );
+  }
+
+  public int(): NumberRule<TOutput> {
+    return new NumberRule<TOutput>(
+      {
+        ...this.state,
+        intOnly: true,
+      },
+      this.common,
+    );
+  }
+
+  public parse(
+    key: string,
+    raw: string | undefined,
+    issues: ValidationIssue[],
+  ): TOutput | undefined {
+    const resolved = this.resolveRaw(key, raw, issues, "a number");
+
+    if (resolved.kind === "default") {
+      return resolved.value as TOutput;
+    }
+
+    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+      return undefined;
+    }
+
+    if (resolved.raw.trim() === "") {
+      this.pushIssue(issues, {
+        code: "invalid_type",
+        expected: "a number",
+        key,
+        message: `${key} must be a number.`,
+        received: resolved.raw,
+      });
+      return undefined;
+    }
+
+    const parsed = Number(resolved.raw);
+
+    if (!Number.isFinite(parsed)) {
+      this.pushIssue(issues, {
+        code: "invalid_type",
+        expected: "a number",
+        key,
+        message: `${key} must be a number.`,
+        received: resolved.raw,
+      });
+      return undefined;
+    }
+
+    if (this.state.intOnly && !Number.isInteger(parsed)) {
+      this.pushIssue(issues, {
+        code: "invalid_format",
+        expected: "an integer",
+        key,
+        message: `${key} must be an integer.`,
+        received: resolved.raw,
+      });
+      return undefined;
+    }
+
+    if (this.state.min !== undefined && parsed < this.state.min) {
+      this.pushIssue(issues, {
+        code: "too_small",
+        expected: `at least ${this.state.min}`,
+        key,
+        message: `${key} must be at least ${this.state.min}.`,
+        received: resolved.raw,
+      });
+      return undefined;
+    }
+
+    if (this.state.max !== undefined && parsed > this.state.max) {
+      this.pushIssue(issues, {
+        code: "too_big",
+        expected: `at most ${this.state.max}`,
+        key,
+        message: `${key} must be at most ${this.state.max}.`,
+        received: resolved.raw,
+      });
+      return undefined;
+    }
+
+    return parsed as TOutput;
+  }
+}
+
+export class BooleanRule<TOutput = boolean> extends BaseRule<boolean, TOutput> {
+  public constructor(
+    common: CommonRuleState<boolean> = { optional: false },
+  ) {
+    super("boolean", common);
+  }
+
+  public optional(): BooleanRule<TOutput | undefined> {
+    return new BooleanRule<TOutput | undefined>({
+      ...this.common,
+      optional: true,
+    });
+  }
+
+  public default(value: boolean): BooleanRule<Exclude<TOutput, undefined>> {
+    return new BooleanRule<Exclude<TOutput, undefined>>({
+      ...this.common,
+      defaultValue: value,
+      optional: false,
+    });
+  }
+
+  public describe(description: string): BooleanRule<TOutput> {
+    return new BooleanRule<TOutput>({
+      ...this.common,
+      description,
+    });
+  }
+
+  public example(example: string): BooleanRule<TOutput> {
+    return new BooleanRule<TOutput>({
+      ...this.common,
+      example,
+    });
+  }
+
+  public parse(
+    key: string,
+    raw: string | undefined,
+    issues: ValidationIssue[],
+  ): TOutput | undefined {
+    const resolved = this.resolveRaw(
+      key,
+      raw,
+      issues,
+      "a boolean (true/false)",
+    );
+
+    if (resolved.kind === "default") {
+      return resolved.value as TOutput;
+    }
+
+    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+      return undefined;
+    }
+
+    const normalized = resolved.raw.trim().toLowerCase();
+
+    if (BOOLEAN_TRUE_VALUES.has(normalized)) {
+      return true as TOutput;
+    }
+
+    if (BOOLEAN_FALSE_VALUES.has(normalized)) {
+      return false as TOutput;
+    }
+
+    this.pushIssue(issues, {
+      code: "invalid_format",
+      expected: "a boolean (true/false)",
+      key,
+      message: `${key} must be a boolean.`,
+      received: resolved.raw,
+    });
+    return undefined;
+  }
+}
+
+export class UrlRule<TOutput = string> extends BaseRule<string, TOutput> {
+  public constructor(common: CommonRuleState<string> = { optional: false }) {
+    super("url", common);
+  }
+
+  public optional(): UrlRule<TOutput | undefined> {
+    return new UrlRule<TOutput | undefined>({
+      ...this.common,
+      optional: true,
+    });
+  }
+
+  public default(value: string): UrlRule<Exclude<TOutput, undefined>> {
+    return new UrlRule<Exclude<TOutput, undefined>>({
+      ...this.common,
+      defaultValue: value,
+      optional: false,
+    });
+  }
+
+  public describe(description: string): UrlRule<TOutput> {
+    return new UrlRule<TOutput>({
+      ...this.common,
+      description,
+    });
+  }
+
+  public example(example: string): UrlRule<TOutput> {
+    return new UrlRule<TOutput>({
+      ...this.common,
+      example,
+    });
+  }
+
+  public parse(
+    key: string,
+    raw: string | undefined,
+    issues: ValidationIssue[],
+  ): TOutput | undefined {
+    const resolved = this.resolveRaw(key, raw, issues, "a valid URL");
+
+    if (resolved.kind === "default") {
+      return resolved.value as TOutput;
+    }
+
+    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+      return undefined;
+    }
+
+    try {
+      // Constructing a URL is enough for the MVP format check.
+      void new URL(resolved.raw);
+      return resolved.raw as TOutput;
+    } catch {
+      this.pushIssue(issues, {
+        code: "invalid_format",
+        expected: "a valid URL",
+        key,
+        message: `${key} must be a valid URL.`,
+        received: resolved.raw,
+      });
+      return undefined;
+    }
+  }
+}
+
+export class EmailRule<TOutput = string> extends BaseRule<string, TOutput> {
+  public constructor(common: CommonRuleState<string> = { optional: false }) {
+    super("email", common);
+  }
+
+  public optional(): EmailRule<TOutput | undefined> {
+    return new EmailRule<TOutput | undefined>({
+      ...this.common,
+      optional: true,
+    });
+  }
+
+  public default(value: string): EmailRule<Exclude<TOutput, undefined>> {
+    return new EmailRule<Exclude<TOutput, undefined>>({
+      ...this.common,
+      defaultValue: value,
+      optional: false,
+    });
+  }
+
+  public describe(description: string): EmailRule<TOutput> {
+    return new EmailRule<TOutput>({
+      ...this.common,
+      description,
+    });
+  }
+
+  public example(example: string): EmailRule<TOutput> {
+    return new EmailRule<TOutput>({
+      ...this.common,
+      example,
+    });
+  }
+
+  public parse(
+    key: string,
+    raw: string | undefined,
+    issues: ValidationIssue[],
+  ): TOutput | undefined {
+    const resolved = this.resolveRaw(key, raw, issues, "a valid email address");
+
+    if (resolved.kind === "default") {
+      return resolved.value as TOutput;
+    }
+
+    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+      return undefined;
+    }
+
+    if (!EMAIL_PATTERN.test(resolved.raw)) {
+      this.pushIssue(issues, {
+        code: "invalid_format",
+        expected: "a valid email address",
+        key,
+        message: `${key} must be a valid email address.`,
+        received: resolved.raw,
+      });
+      return undefined;
+    }
+
+    return resolved.raw as TOutput;
+  }
+}
+
+export class EnumRule<
+  TValues extends readonly [string, ...string[]],
+  TOutput = TValues[number],
+> extends BaseRule<TValues[number], TOutput> {
+  public constructor(
+    private readonly values: TValues,
+    common: CommonRuleState<TValues[number]> = { optional: false },
+  ) {
+    super("enum", common);
+  }
+
+  public optional(): EnumRule<TValues, TOutput | undefined> {
+    return new EnumRule<TValues, TOutput | undefined>(this.values, {
+      ...this.common,
+      optional: true,
+    });
+  }
+
+  public default(
+    value: TValues[number],
+  ): EnumRule<TValues, Exclude<TOutput, undefined>> {
+    return new EnumRule<TValues, Exclude<TOutput, undefined>>(this.values, {
+      ...this.common,
+      defaultValue: value,
+      optional: false,
+    });
+  }
+
+  public describe(description: string): EnumRule<TValues, TOutput> {
+    return new EnumRule<TValues, TOutput>(this.values, {
+      ...this.common,
+      description,
+    });
+  }
+
+  public example(example: string): EnumRule<TValues, TOutput> {
+    return new EnumRule<TValues, TOutput>(this.values, {
+      ...this.common,
+      example,
+    });
+  }
+
+  public parse(
+    key: string,
+    raw: string | undefined,
+    issues: ValidationIssue[],
+  ): TOutput | undefined {
+    const expected = `one of: ${this.values.join(", ")}`;
+    const resolved = this.resolveRaw(key, raw, issues, expected);
+
+    if (resolved.kind === "default") {
+      return resolved.value as TOutput;
+    }
+
+    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+      return undefined;
+    }
+
+    if (this.values.includes(resolved.raw as TValues[number])) {
+      return resolved.raw as TOutput;
+    }
+
+    this.pushIssue(issues, {
+      code: "invalid_value",
+      expected,
+      key,
+      message: `${key} must be one of: ${this.values.join(", ")}.`,
+      received: resolved.raw,
+    });
+    return undefined;
+  }
+}
+
+export function string(): StringRule<string> {
+  return new StringRule();
+}
+
+export function number(): NumberRule<number> {
+  return new NumberRule();
+}
+
+export function boolean(): BooleanRule<boolean> {
+  return new BooleanRule();
+}
+
+export function url(): UrlRule<string> {
+  return new UrlRule();
+}
+
+export function email(): EmailRule<string> {
+  return new EmailRule();
+}
+
+export function enumValue<const TValues extends readonly [string, ...string[]]>(
+  values: TValues,
+): EnumRule<TValues, TValues[number]> {
+  return new EnumRule(values);
+}
+
+export function createIssue(
+  key: string,
+  code: ValidationIssueCode,
+  message: string,
+): ValidationIssue {
+  return {
+    code,
+    key,
+    message,
+    rule: "custom",
+  };
+}
