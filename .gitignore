@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+.tsup/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.local
+secrets/
+*.pem
+*.key
+*.p12
+
+# Local AI and prompt artifacts
+.ai/
+.prompts/
+.llm/
+*.prompt.md
+*.prompt.txt
+
+# Tooling noise
+.DS_Store
+*.log
+tmp/
