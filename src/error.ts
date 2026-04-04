@@ -17,11 +17,81 @@ export interface ValidationIssue {
   example?: string;
 }
 
+export interface FormatEnvIssuesOptions {
+  heading?: string;
+  source?: string;
+}
+
+const SENSITIVE_KEY_PATTERN =
+  /(secret|token|password|passwd|pwd|api[_-]?key|private[_-]?key|access[_-]?key|auth)/i;
+
+function withSentencePunctuation(value: string): string {
+  return /[.!?]$/.test(value) ? value : `${value}.`;
+}
+
+function formatReceivedValue(key: string, received: string): string {
+  if (SENSITIVE_KEY_PATTERN.test(key)) {
+    return '"[redacted]"';
+  }
+
+  if (received.length <= 60) {
+    return JSON.stringify(received);
+  }
+
+  return JSON.stringify(`${received.slice(0, 57)}...`);
+}
+
+export function formatEnvIssues(
+  issues: ValidationIssue[],
+  options: FormatEnvIssuesOptions = {},
+): string {
+  const heading = options.heading ?? "Environment validation failed.";
+  const source =
+    options.source ?? "your .env file or deployment configuration";
+  const lines = [heading, ""];
+
+  for (const issue of issues) {
+    const detail: string[] = [];
+
+    if (issue.code === "missing") {
+      detail.push(`${issue.key} is missing.`);
+    } else {
+      detail.push(`${issue.key} is invalid.`);
+    }
+
+    if (issue.expected) {
+      detail.push(`Expected ${issue.expected}.`);
+    }
+
+    if (issue.received !== undefined && issue.code !== "missing") {
+      detail.push(`Received ${formatReceivedValue(issue.key, issue.received)}.`);
+    }
+
+    if (issue.description) {
+      detail.push(`Hint: ${withSentencePunctuation(issue.description)}`);
+    }
+
+    if (issue.example) {
+      detail.push(`Example: ${withSentencePunctuation(issue.example)}`);
+    }
+
+    lines.push(`- ${detail.join(" ")}`);
+  }
+
+  lines.push("");
+  lines.push(`Fix the variables above in ${source}, then restart the app.`);
+
+  return lines.join("\n");
+}
+
 export class EnvCheckError extends Error {
   public readonly issues: ValidationIssue[];
 
-  public constructor(issues: ValidationIssue[]) {
-    super("Environment validation failed.");
+  public constructor(
+    issues: ValidationIssue[],
+    options: FormatEnvIssuesOptions = {},
+  ) {
+    super(formatEnvIssues(issues, options));
     this.name = "EnvCheckError";
     this.issues = issues;
   }

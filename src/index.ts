@@ -1,5 +1,9 @@
-export { EnvCheckError } from "./error";
-export type { ValidationIssue, ValidationIssueCode } from "./error";
+export { EnvCheckError, formatEnvIssues } from "./error";
+export type {
+  FormatEnvIssuesOptions,
+  ValidationIssue,
+  ValidationIssueCode,
+} from "./error";
 export {
   BooleanRule,
   EmailRule,

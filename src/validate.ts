@@ -1,7 +1,11 @@
-import { EnvCheckError, type ValidationIssue } from "./error";
+import {
+  EnvCheckError,
+  type FormatEnvIssuesOptions,
+  type ValidationIssue,
+} from "./error";
 import type { EnvSchema, InferSchema } from "./rules";
 
-export interface ValidateEnvOptions {
+export interface ValidateEnvOptions extends FormatEnvIssuesOptions {
   env?: Record<string, string | undefined>;
 }
 
@@ -56,7 +60,10 @@ export function validateEnv<TSchema extends EnvSchema>(
   const result = safeValidateEnv(schema, options);
 
   if (!result.success) {
-    throw new EnvCheckError(result.issues);
+    throw new EnvCheckError(result.issues, {
+      ...(options.heading !== undefined ? { heading: options.heading } : {}),
+      ...(options.source !== undefined ? { source: options.source } : {}),
+    });
   }
 
   return result.data;
