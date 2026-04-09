@@ -693,6 +693,16 @@ export function email(): EmailRule<string> {
 export function enumValue<const TValues extends readonly [string, ...string[]]>(
   values: TValues,
 ): EnumRule<TValues, TValues[number]> {
+  if (values.length === 0) {
+    throw new TypeError("enumValue requires at least one allowed value.");
+  }
+
+  for (const value of values) {
+    if (typeof value !== "string") {
+      throw new TypeError("enumValue only accepts string values.");
+    }
+  }
+
   return new EnumRule(values);
 }
 

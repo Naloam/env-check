@@ -12,6 +12,16 @@ import {
 } from "../src/index";
 
 describe("validateEnv", () => {
+  it("guards enum definitions against runtime misuse", () => {
+    expect(() =>
+      enumValue([] as unknown as readonly [string, ...string[]]),
+    ).toThrow(TypeError);
+
+    expect(() =>
+      enumValue([123 as unknown as string] as readonly [string, ...string[]]),
+    ).toThrow(TypeError);
+  });
+
   it("parses a mixed schema and preserves useful types", () => {
     const env = validateEnv(
       {
