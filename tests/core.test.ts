@@ -144,4 +144,75 @@ describe("validateEnv", () => {
       success: true,
     });
   });
+
+  it("validates defaults with the same number constraints", () => {
+    const result = safeValidateEnv(
+      {
+        PORT: number().int().min(1).default(0.5),
+      },
+      {
+        env: {},
+      },
+    );
+
+    expect(result.success).toBe(false);
+
+    if (result.success) {
+      throw new Error("Expected validation to fail.");
+    }
+
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        code: "invalid_format",
+        key: "PORT",
+        message: "Default value for PORT must be an integer.",
+      }),
+    ]);
+  });
+
+  it("validates defaults for string, url, email, and enum rules", () => {
+    const result = safeValidateEnv(
+      {
+        APP_SLUG: string().pattern(/^[a-z0-9-]+$/, "lowercase slug").default("BadSlug"),
+        API_BASE_URL: url().default("not a url"),
+        SUPPORT_EMAIL: email().default("support-at-example.com"),
+        NODE_ENV: enumValue(["development", "test", "production"]).default(
+          "staging" as unknown as "development",
+        ),
+      },
+      {
+        env: {},
+      },
+    );
+
+    expect(result.success).toBe(false);
+
+    if (result.success) {
+      throw new Error("Expected validation to fail.");
+    }
+
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        code: "invalid_format",
+        key: "APP_SLUG",
+        message: "Default value for APP_SLUG does not match the expected pattern.",
+      }),
+      expect.objectContaining({
+        code: "invalid_format",
+        key: "API_BASE_URL",
+        message: "Default value for API_BASE_URL must be a valid URL.",
+      }),
+      expect.objectContaining({
+        code: "invalid_format",
+        key: "SUPPORT_EMAIL",
+        message: "Default value for SUPPORT_EMAIL must be a valid email address.",
+      }),
+      expect.objectContaining({
+        code: "invalid_value",
+        key: "NODE_ENV",
+        message:
+          "Default value for NODE_ENV must be one of: development, test, production.",
+      }),
+    ]);
+  });
 });

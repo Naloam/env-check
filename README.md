@@ -54,7 +54,7 @@ Core validators:
 Shared modifiers:
 
 - `.optional()`
-- `.default(value)`
+- `.default(value)` (defaults are validated with the same rule constraints)
 - `.describe(text)`
 - `.example(value)`
 

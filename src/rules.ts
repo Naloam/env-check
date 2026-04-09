@@ -186,15 +186,13 @@ export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
   ): TOutput | undefined {
     const resolved = this.resolveRaw(key, raw, issues, "a string");
 
-    if (resolved.kind === "default") {
-      return resolved.value as TOutput;
-    }
-
     if (resolved.kind === "undefined" || resolved.kind === "missing") {
       return undefined;
     }
 
-    const value = resolved.raw;
+    const value = resolved.kind === "default" ? resolved.value : resolved.raw;
+    const subject =
+      resolved.kind === "default" ? `Default value for ${key}` : key;
 
     if (
       this.state.minLength !== undefined &&
@@ -204,7 +202,7 @@ export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
         code: "too_small",
         expected: `at least ${this.state.minLength} characters`,
         key,
-        message: `${key} must be at least ${this.state.minLength} characters long.`,
+        message: `${subject} must be at least ${this.state.minLength} characters long.`,
         received: value,
       });
       return undefined;
@@ -218,7 +216,7 @@ export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
         code: "too_big",
         expected: `at most ${this.state.maxLength} characters`,
         key,
-        message: `${key} must be at most ${this.state.maxLength} characters long.`,
+        message: `${subject} must be at most ${this.state.maxLength} characters long.`,
         received: value,
       });
       return undefined;
@@ -231,7 +229,7 @@ export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
           code: "invalid_format",
           expected: this.state.patternLabel ?? `pattern ${this.state.pattern}`,
           key,
-          message: `${key} does not match the expected pattern.`,
+          message: `${subject} does not match the expected pattern.`,
           received: value,
         });
         return undefined;
@@ -316,34 +314,41 @@ export class NumberRule<TOutput = number> extends BaseRule<number, TOutput> {
   ): TOutput | undefined {
     const resolved = this.resolveRaw(key, raw, issues, "a number");
 
-    if (resolved.kind === "default") {
-      return resolved.value as TOutput;
-    }
-
     if (resolved.kind === "undefined" || resolved.kind === "missing") {
       return undefined;
     }
 
-    if (resolved.raw.trim() === "") {
-      this.pushIssue(issues, {
-        code: "invalid_type",
-        expected: "a number",
-        key,
-        message: `${key} must be a number.`,
-        received: resolved.raw,
-      });
-      return undefined;
-    }
+    const subject =
+      resolved.kind === "default" ? `Default value for ${key}` : key;
+    let parsed: number;
+    let receivedValue: string;
 
-    const parsed = Number(resolved.raw);
+    if (resolved.kind === "default") {
+      parsed = resolved.value;
+      receivedValue = String(resolved.value);
+    } else {
+      if (resolved.raw.trim() === "") {
+        this.pushIssue(issues, {
+          code: "invalid_type",
+          expected: "a number",
+          key,
+          message: `${subject} must be a number.`,
+          received: resolved.raw,
+        });
+        return undefined;
+      }
+
+      parsed = Number(resolved.raw);
+      receivedValue = resolved.raw;
+    }
 
     if (!Number.isFinite(parsed)) {
       this.pushIssue(issues, {
         code: "invalid_type",
         expected: "a number",
         key,
-        message: `${key} must be a number.`,
-        received: resolved.raw,
+        message: `${subject} must be a number.`,
+        received: receivedValue,
       });
       return undefined;
     }
@@ -353,8 +358,8 @@ export class NumberRule<TOutput = number> extends BaseRule<number, TOutput> {
         code: "invalid_format",
         expected: "an integer",
         key,
-        message: `${key} must be an integer.`,
-        received: resolved.raw,
+        message: `${subject} must be an integer.`,
+        received: receivedValue,
       });
       return undefined;
     }
@@ -364,8 +369,8 @@ export class NumberRule<TOutput = number> extends BaseRule<number, TOutput> {
         code: "too_small",
         expected: `at least ${this.state.min}`,
         key,
-        message: `${key} must be at least ${this.state.min}.`,
-        received: resolved.raw,
+        message: `${subject} must be at least ${this.state.min}.`,
+        received: receivedValue,
       });
       return undefined;
     }
@@ -375,8 +380,8 @@ export class NumberRule<TOutput = number> extends BaseRule<number, TOutput> {
         code: "too_big",
         expected: `at most ${this.state.max}`,
         key,
-        message: `${key} must be at most ${this.state.max}.`,
-        received: resolved.raw,
+        message: `${subject} must be at most ${this.state.max}.`,
+        received: receivedValue,
       });
       return undefined;
     }
@@ -503,25 +508,25 @@ export class UrlRule<TOutput = string> extends BaseRule<string, TOutput> {
   ): TOutput | undefined {
     const resolved = this.resolveRaw(key, raw, issues, "a valid URL");
 
-    if (resolved.kind === "default") {
-      return resolved.value as TOutput;
-    }
-
     if (resolved.kind === "undefined" || resolved.kind === "missing") {
       return undefined;
     }
 
+    const value = resolved.kind === "default" ? resolved.value : resolved.raw;
+    const subject =
+      resolved.kind === "default" ? `Default value for ${key}` : key;
+
     try {
       // Constructing a URL is enough for the MVP format check.
-      void new URL(resolved.raw);
-      return resolved.raw as TOutput;
+      void new URL(value);
+      return value as TOutput;
     } catch {
       this.pushIssue(issues, {
         code: "invalid_format",
         expected: "a valid URL",
         key,
-        message: `${key} must be a valid URL.`,
-        received: resolved.raw,
+        message: `${subject} must be a valid URL.`,
+        received: value,
       });
       return undefined;
     }
@@ -569,26 +574,26 @@ export class EmailRule<TOutput = string> extends BaseRule<string, TOutput> {
   ): TOutput | undefined {
     const resolved = this.resolveRaw(key, raw, issues, "a valid email address");
 
-    if (resolved.kind === "default") {
-      return resolved.value as TOutput;
-    }
-
     if (resolved.kind === "undefined" || resolved.kind === "missing") {
       return undefined;
     }
 
-    if (!EMAIL_PATTERN.test(resolved.raw)) {
+    const value = resolved.kind === "default" ? resolved.value : resolved.raw;
+    const subject =
+      resolved.kind === "default" ? `Default value for ${key}` : key;
+
+    if (!EMAIL_PATTERN.test(value)) {
       this.pushIssue(issues, {
         code: "invalid_format",
         expected: "a valid email address",
         key,
-        message: `${key} must be a valid email address.`,
-        received: resolved.raw,
+        message: `${subject} must be a valid email address.`,
+        received: value,
       });
       return undefined;
     }
 
-    return resolved.raw as TOutput;
+    return value as TOutput;
   }
 }
 
@@ -642,24 +647,24 @@ export class EnumRule<
     const expected = `one of: ${this.values.join(", ")}`;
     const resolved = this.resolveRaw(key, raw, issues, expected);
 
-    if (resolved.kind === "default") {
-      return resolved.value as TOutput;
-    }
-
     if (resolved.kind === "undefined" || resolved.kind === "missing") {
       return undefined;
     }
 
-    if (this.values.includes(resolved.raw as TValues[number])) {
-      return resolved.raw as TOutput;
+    const value = resolved.kind === "default" ? resolved.value : resolved.raw;
+    const subject =
+      resolved.kind === "default" ? `Default value for ${key}` : key;
+
+    if (this.values.includes(value as TValues[number])) {
+      return value as TOutput;
     }
 
     this.pushIssue(issues, {
       code: "invalid_value",
       expected,
       key,
-      message: `${key} must be one of: ${this.values.join(", ")}.`,
-      received: resolved.raw,
+      message: `${subject} must be one of: ${this.values.join(", ")}.`,
+      received: value,
     });
     return undefined;
   }
