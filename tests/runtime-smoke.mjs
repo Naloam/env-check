@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import * as esm from "@naloam/env-check";
+
+const require = createRequire(import.meta.url);
+const cjs = require("@naloam/env-check");
+
+for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
+  const schema = {
+    PORT: api.number().int().min(1).max(65535),
+    ENABLE_METRICS: api.boolean().default(false),
+  };
+
+  assert.deepEqual(
+    api.validateEnv(schema, { env: { PORT: "8080" } }),
+    { PORT: 8080, ENABLE_METRICS: false },
+    format,
+  );
+
+  assert.throws(
+    () => api.validateEnv(schema, { env: { PORT: "0" } }),
+    api.EnvCheckError,
+    format,
+  );
+  console.log(`${format} runtime smoke passed on ${process.version}`);
+}

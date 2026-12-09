@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [18, 20, 22]
+        node-version: [20, 22]
 
     steps:
       - name: Checkout
@@ -28,3 +28,30 @@ jobs:
 
       - name: Run quality checks
         run: npm run check
+
+  runtime-node18:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup build Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build distributable
+        run: npm run build
+
+      - name: Setup Node 18 runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Smoke test built package on Node 18
+        run: node tests/runtime-smoke.mjs
