@@ -222,12 +222,14 @@ export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
       return undefined;
     }
 
-    if (this.state.pattern) {
-      this.state.pattern.lastIndex = 0;
-      if (!this.state.pattern.test(value)) {
+    const pattern = this.state.pattern;
+    if (pattern) {
+      // Stateful flags update lastIndex. Match from zero on a private copy.
+      const matcher = pattern.global || pattern.sticky ? new RegExp(pattern) : pattern;
+      if (!matcher.test(value)) {
         this.pushIssue(issues, {
           code: "invalid_format",
-          expected: this.state.patternLabel ?? `pattern ${this.state.pattern}`,
+          expected: this.state.patternLabel ?? `pattern ${pattern}`,
           key,
           message: `${subject} does not match the expected pattern.`,
           received: value,

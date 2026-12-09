@@ -128,6 +128,30 @@ describe("validateEnv", () => {
     ]);
   });
 
+  it.each([/^[a-z]+$/g, /^[a-z]+$/y])(
+    "matches repeatedly without changing the caller's regex state (%s)",
+    (pattern) => {
+      pattern.lastIndex = 2;
+      const schema = { SLUG: string().pattern(pattern) };
+      const env = { SLUG: "hello" };
+      expect(validateEnv(schema, { env })).toEqual(env);
+      expect(pattern.lastIndex).toBe(2);
+      expect(validateEnv(schema, { env })).toEqual(env);
+      expect(pattern.lastIndex).toBe(2);
+    },
+  );
+
+  it("accepts frozen patterns and reports non-matches as validation issues", () => {
+    for (const pattern of [Object.freeze(/^ok$/), Object.freeze(/^ok$/g)]) {
+      const schema = { SLUG: string().pattern(pattern) };
+      expect(validateEnv(schema, { env: { SLUG: "ok" } })).toEqual({ SLUG: "ok" });
+      expect(safeValidateEnv(schema, { env: { SLUG: "no" } })).toEqual({
+        success: false,
+        issues: [expect.objectContaining({ key: "SLUG", code: "invalid_format" })],
+      });
+    }
+  });
+
   it("supports pattern matching for strings", () => {
     const result = safeValidateEnv(
       {
