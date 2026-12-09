@@ -33,10 +33,17 @@ export function safeValidateEnv<TSchema extends EnvSchema>(
       continue;
     }
     const previousIssueCount = issues.length;
-    const value = rule.parse(String(key), env[String(key)], issues);
+    const name = String(key);
+    const raw = Object.prototype.hasOwnProperty.call(env, name) ? env[name] : undefined;
+    const value = rule.parse(name, raw, issues);
 
     if (issues.length === previousIssueCount) {
-      (data as Record<string, unknown>)[String(key)] = value;
+      Object.defineProperty(data, name, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
     }
   }
 

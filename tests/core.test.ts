@@ -12,6 +12,29 @@ import {
 } from "../src/index";
 
 describe("validateEnv", () => {
+  it("does not treat inherited object properties as environment variables", () => {
+    const result = safeValidateEnv(
+      { constructor: string(), toString: string().default("fallback") },
+      { env: {} },
+    );
+    expect(result).toEqual({
+      success: false,
+      issues: [expect.objectContaining({ key: "constructor", code: "missing" })],
+    });
+    expect(validateEnv({ toString: string().default("fallback") }, { env: {} }).toString).toBe("fallback");
+  });
+
+  it("preserves explicitly supplied special property names as own output values", () => {
+    const env = validateEnv(
+      { ["__proto__"]: string(), constructor: string() },
+      { env: { ["__proto__"]: "literal", constructor: "another" } },
+    );
+    expect(Object.getPrototypeOf(env)).toBe(Object.prototype);
+    expect(Object.prototype.hasOwnProperty.call(env, "__proto__")).toBe(true);
+    expect(env["__proto__"]).toBe("literal");
+    expect(env.constructor).toBe("another");
+  });
+
   it("guards enum definitions against runtime misuse", () => {
     expect(() =>
       enumValue([] as unknown as readonly [string, ...string[]]),
