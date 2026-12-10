@@ -603,11 +603,15 @@ export class EnumRule<
   TValues extends readonly [string, ...string[]],
   TOutput = TValues[number],
 > extends BaseRule<TValues[number], TOutput> {
+  private readonly values: TValues;
+
   public constructor(
-    private readonly values: TValues,
+    values: TValues,
     common: CommonRuleState<TValues[number]> = { optional: false },
   ) {
     super("enum", common);
+    // Copy the tuple so edits to the caller's array cannot change this rule.
+    this.values = [...values] as TValues;
   }
 
   public optional(): EnumRule<TValues, TOutput | undefined> {

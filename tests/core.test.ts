@@ -45,6 +45,31 @@ describe("validateEnv", () => {
     ).toThrow(TypeError);
   });
 
+  it("keeps enum choices and defaults stable after callers edit their array", () => {
+    const choices: ["development", ...string[]] = ["development", "production"];
+    const rule = enumValue(choices);
+    const defaulted = rule.default("production");
+
+    choices.splice(1, 1, "staging");
+
+    expect(validateEnv({ MODE: defaulted }, { env: {} })).toEqual({
+      MODE: "production",
+    });
+    const schema = { MODE: rule.describe("runtime mode") };
+    expect(validateEnv(schema, { env: { MODE: "production" } })).toEqual({
+      MODE: "production",
+    });
+    expect(safeValidateEnv(schema, { env: { MODE: "staging" } })).toEqual({
+      success: false,
+      issues: [
+        expect.objectContaining({ expected: "one of: development, production" }),
+      ],
+    });
+    expect(validateEnv({ MODE: enumValue(choices) }, { env: { MODE: "staging" } })).toEqual({
+      MODE: "staging",
+    });
+  });
+
   it("parses a mixed schema and preserves useful types", () => {
     const env = validateEnv(
       {
