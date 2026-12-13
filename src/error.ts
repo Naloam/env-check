@@ -25,12 +25,15 @@ export interface FormatEnvIssuesOptions {
 const SENSITIVE_KEY_PATTERN =
   /(secret|token|password|passwd|pwd|api[_-]?key|private[_-]?key|access[_-]?key|auth)/i;
 
+// Look for userinfo in the authority even when the URL is too malformed to parse.
+const URL_USERINFO_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\r\n]*@/i;
+
 function withSentencePunctuation(value: string): string {
   return /[.!?]$/.test(value) ? value : `${value}.`;
 }
 
 function formatReceivedValue(key: string, received: string): string {
-  if (SENSITIVE_KEY_PATTERN.test(key)) {
+  if (SENSITIVE_KEY_PATTERN.test(key) || URL_USERINFO_PATTERN.test(received.trimStart())) {
     return '"[redacted]"';
   }
 

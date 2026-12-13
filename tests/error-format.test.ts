@@ -60,6 +60,32 @@ describe("formatEnvIssues", () => {
     expect(message).toContain('Received "[redacted]".');
     expect(message).not.toContain("super-secret-token");
   });
+
+  it.each([
+    "postgresql://fixture-user:fixture-pass@db.example.test/app",
+    " Redis://fixture-user:fixture-pass@",
+  ])("redacts credential-bearing URLs under ordinary keys", (received) => {
+    const schema = { DATABASE_URL: string().pattern(/^sqlite:/) };
+    const options = { env: { DATABASE_URL: received } };
+    expect(() => validateEnv(schema, options)).toThrow(
+      /DATABASE_URL is invalid[\s\S]*Received "\[redacted\]"/,
+    );
+
+    const result = safeValidateEnv(schema, options);
+    if (result.success) throw new Error("Expected validation to fail.");
+    expect(formatEnvIssues(result.issues)).not.toContain("fixture-pass");
+    expect(result.issues[0]?.received).toBe(received);
+  });
+
+  it("keeps ordinary URLs with an @ in the path visible", () => {
+    const received = "https://example.test/users/@profile";
+    expect(() =>
+      validateEnv(
+        { APP_URL: string().pattern(/^http:/) },
+        { env: { APP_URL: received } },
+      ),
+    ).toThrow('Received "https://example.test/users/@profile"');
+  });
 });
 
 describe("EnvCheckError", () => {

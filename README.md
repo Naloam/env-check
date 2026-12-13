@@ -90,7 +90,7 @@ Environment validation failed.
 Fix the variables above in .env, then restart the app.
 ```
 
-Sensitive-looking keys such as `API_KEY`, `TOKEN`, or `PASSWORD` are redacted in formatted error output.
+Formatted error messages redact received values for sensitive-looking keys such as `API_KEY`, `TOKEN`, or `PASSWORD`, and for URLs that include username or password information before the host. Structured issues are unchanged and should not be logged without filtering.
 
 ## Non-Goals
 
