@@ -77,6 +77,35 @@ describe("formatEnvIssues", () => {
     expect(result.issues[0]?.received).toBe(received);
   });
 
+  it.each([
+    "https://example.test/?api_key=fixture-value",
+    " https://example.test/?%74oken=fixture-value#section",
+    "https://example.test/?mode=dev&Sig=fixture-value",
+    "https://[invalid]?password=fixture-value",
+  ])("redacts URL query credentials under ordinary keys", (received) => {
+    const schema = { APP_URL: string().pattern(/^http:/) };
+    const options = { env: { APP_URL: received } };
+    expect(() => validateEnv(schema, options)).toThrow('Received "[redacted]"');
+
+    const result = safeValidateEnv(schema, options);
+    if (result.success) throw new Error("Expected validation to fail.");
+    expect(formatEnvIssues(result.issues)).not.toContain("fixture-value");
+    expect(result.issues[0]?.received).toBe(received);
+  });
+
+  it.each([
+    "https://example.test/?mode=dev",
+    "https://example.test/#section?token=label",
+    "https://example.test/?note=token%3Dlabel",
+  ])("keeps non-sensitive URLs visible", (received) => {
+    expect(() =>
+      validateEnv(
+        { APP_URL: string().pattern(/^http:/) },
+        { env: { APP_URL: received } },
+      ),
+    ).toThrow('Received ' + JSON.stringify(received));
+  });
+
   it("keeps ordinary URLs with an @ in the path visible", () => {
     const received = "https://example.test/users/@profile";
     expect(() =>

@@ -28,12 +28,34 @@ const SENSITIVE_KEY_PATTERN =
 // Look for userinfo in the authority even when the URL is too malformed to parse.
 const URL_USERINFO_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\r\n]*@/i;
 
+// Inspect the query even if the URL is too malformed for the URL constructor.
+const URL_QUERY_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^?#]*\?([^#]*)/i;
+const SIGNATURE_PARAM_PATTERN = /^(?:sig|signature)$/i;
+
+function hasSensitiveUrlParams(received: string): boolean {
+  const query = URL_QUERY_PATTERN.exec(received)?.[1];
+  if (!query) return false;
+
+  const params = new URLSearchParams(query);
+  for (const key of params.keys()) {
+    if (SENSITIVE_KEY_PATTERN.test(key) || SIGNATURE_PARAM_PATTERN.test(key)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function withSentencePunctuation(value: string): string {
   return /[.!?]$/.test(value) ? value : `${value}.`;
 }
 
 function formatReceivedValue(key: string, received: string): string {
-  if (SENSITIVE_KEY_PATTERN.test(key) || URL_USERINFO_PATTERN.test(received.trimStart())) {
+  const trimmed = received.trimStart();
+  if (
+    SENSITIVE_KEY_PATTERN.test(key) ||
+    URL_USERINFO_PATTERN.test(trimmed) ||
+    hasSensitiveUrlParams(trimmed)
+  ) {
     return '"[redacted]"';
   }
 
