@@ -106,4 +106,4 @@ npm install
 npm run check
 ```
 
-The main local example lives at [`examples/basic.ts`](/Users/che1sy/Projects/env-check/examples/basic.ts).
+The main local example lives at [`examples/basic.ts`](examples/basic.ts).
