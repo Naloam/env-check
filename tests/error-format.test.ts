@@ -64,6 +64,9 @@ describe("formatEnvIssues", () => {
   it.each([
     "postgresql://fixture-user:fixture-pass@db.example.test/app",
     " Redis://fixture-user:fixture-pass@",
+    "https://fixture-user:fixture-pass\n@example.test",
+    "https:fixture-user:fixture-pass@example.test",
+    "https://fixture-user:fixture-pass\r\n@",
   ])("redacts credential-bearing URLs under ordinary keys", (received) => {
     const schema = { DATABASE_URL: string().pattern(/^sqlite:/) };
     const options = { env: { DATABASE_URL: received } };
@@ -82,6 +85,7 @@ describe("formatEnvIssues", () => {
     " https://example.test/?%74oken=fixture-value#section",
     "https://example.test/?mode=dev&Sig=fixture-value",
     "https://[invalid]?password=fixture-value",
+    "https://example.test/?to\tken=fixture-value",
   ])("redacts URL query credentials under ordinary keys", (received) => {
     const schema = { APP_URL: string().pattern(/^http:/) };
     const options = { env: { APP_URL: received } };
@@ -97,6 +101,7 @@ describe("formatEnvIssues", () => {
     "https://example.test/?mode=dev",
     "https://example.test/#section?token=label",
     "https://example.test/?note=token%3Dlabel",
+    "https://example.test/?mo\tde=dev",
   ])("keeps non-sensitive URLs visible", (received) => {
     expect(() =>
       validateEnv(

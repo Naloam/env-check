@@ -32,11 +32,7 @@ const URL_USERINFO_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\r\n]*@/i;
 const URL_QUERY_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^?#]*\?([^#]*)/i;
 const SIGNATURE_PARAM_PATTERN = /^(?:sig|signature)$/i;
 
-function hasSensitiveUrlParams(received: string): boolean {
-  const query = URL_QUERY_PATTERN.exec(received)?.[1];
-  if (!query) return false;
-
-  const params = new URLSearchParams(query);
+function hasSensitiveParams(params: URLSearchParams): boolean {
   for (const key of params.keys()) {
     if (SENSITIVE_KEY_PATTERN.test(key) || SIGNATURE_PARAM_PATTERN.test(key)) {
       return true;
@@ -45,17 +41,32 @@ function hasSensitiveUrlParams(received: string): boolean {
   return false;
 }
 
+function hasSensitiveUrlValue(received: string): boolean {
+  // URL parsing normalizes ASCII tabs/newlines and accepts some noncanonical
+  // authorities. Inspect the parsed fields as well as malformed URL text.
+  try {
+    const url = new URL(received);
+    if (url.username || url.password || hasSensitiveParams(url.searchParams)) {
+      return true;
+    }
+  } catch {
+    // Keep the conservative fallback for URLs that fail to parse.
+  }
+
+  const normalized = received.trimStart().replace(/[\t\r\n]/g, "");
+  const query = URL_QUERY_PATTERN.exec(normalized)?.[1];
+  return (
+    URL_USERINFO_PATTERN.test(normalized) ||
+    (query !== undefined && hasSensitiveParams(new URLSearchParams(query)))
+  );
+}
+
 function withSentencePunctuation(value: string): string {
   return /[.!?]$/.test(value) ? value : `${value}.`;
 }
 
 function formatReceivedValue(key: string, received: string): string {
-  const trimmed = received.trimStart();
-  if (
-    SENSITIVE_KEY_PATTERN.test(key) ||
-    URL_USERINFO_PATTERN.test(trimmed) ||
-    hasSensitiveUrlParams(trimmed)
-  ) {
+  if (SENSITIVE_KEY_PATTERN.test(key) || hasSensitiveUrlValue(received)) {
     return '"[redacted]"';
   }
 
