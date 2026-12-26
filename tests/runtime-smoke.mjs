@@ -22,5 +22,21 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
     api.EnvCheckError,
     format,
   );
+  const invalidDefault = { FLAG: api.boolean().default("false") };
+  assert.deepEqual(api.safeValidateEnv(invalidDefault, { env: {} }), {
+    success: false,
+    issues: [{
+      key: "FLAG",
+      code: "invalid_type",
+      rule: "boolean",
+      expected: "a boolean (true/false)",
+      message: "Default value for FLAG must be a boolean (true/false).",
+    }],
+  }, format);
+  assert.deepEqual(
+    api.validateEnv(invalidDefault, { env: { FLAG: "false" } }),
+    { FLAG: false },
+    format,
+  );
   console.log(`${format} runtime smoke passed on ${process.version}`);
 }

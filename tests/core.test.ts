@@ -227,6 +227,37 @@ describe("validateEnv", () => {
     });
   });
 
+  it("rejects defaults with the wrong runtime type without coercing them", () => {
+    // JavaScript callers are not protected by the TypeScript signatures.
+    const schema = {
+      FLAG: boolean().default("false" as unknown as boolean),
+      NAME: string().default(null as unknown as string),
+      URL: url().default(new URL("https://example.com") as unknown as string),
+      EMAIL: email().default({ toString: () => "ops@example.com" } as unknown as string),
+      PORT: number().default(Object.create(null) as unknown as number),
+      MODE: enumValue(["development", "production"]).default(1 as unknown as "development"),
+    };
+
+    expect(safeValidateEnv(schema, { env: {} })).toEqual({
+      success: false,
+      issues: Object.keys(schema).map((key) =>
+        expect.objectContaining({ key, code: "invalid_type" }),
+      ),
+    });
+    expect(() => validateEnv(schema, { env: {} })).toThrow("Environment validation failed.");
+
+    // Supplied values still override the unused defaults.
+    expect(validateEnv(schema, {
+      env: {
+        FLAG: "false", NAME: "demo", URL: "https://example.com",
+        EMAIL: "ops@example.com", PORT: "3000", MODE: "production",
+      },
+    })).toEqual({
+      FLAG: false, NAME: "demo", URL: "https://example.com",
+      EMAIL: "ops@example.com", PORT: 3000, MODE: "production",
+    });
+  });
+
   it("validates defaults with the same number constraints", () => {
     const result = safeValidateEnv(
       {

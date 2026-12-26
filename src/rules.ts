@@ -24,7 +24,7 @@ type ResolvedRaw<TParsed> =
   | { kind: "value"; raw: string }
   | { kind: "default"; value: TParsed }
   | { kind: "undefined" }
-  | { kind: "missing" };
+  | { kind: "error" };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const BOOLEAN_TRUE_VALUES = new Set(["1", "true", "yes", "on"]);
@@ -55,6 +55,7 @@ abstract class BaseRule<TParsed, TOutput> implements EnvRule<TOutput> {
   protected constructor(
     protected readonly rule: string,
     protected readonly common: CommonRuleState<TParsed>,
+    private readonly defaultType: "string" | "number" | "boolean",
   ) {}
 
   public abstract parse(
@@ -74,6 +75,17 @@ abstract class BaseRule<TParsed, TOutput> implements EnvRule<TOutput> {
     }
 
     if (this.common.defaultValue !== undefined) {
+      // The public TypeScript signatures do not protect JavaScript callers.
+      // Reject wrong primitive types before a rule can coerce or return them.
+      if (typeof this.common.defaultValue !== this.defaultType) {
+        this.pushIssue(issues, {
+          code: "invalid_type",
+          expected,
+          key,
+          message: `Default value for ${key} must be ${expected}.`,
+        });
+        return { kind: "error" };
+      }
       return { kind: "default", value: this.common.defaultValue };
     }
 
@@ -87,7 +99,7 @@ abstract class BaseRule<TParsed, TOutput> implements EnvRule<TOutput> {
       key,
       message: `${key} is required.`,
     });
-    return { kind: "missing" };
+    return { kind: "error" };
   }
 
   protected pushIssue(
@@ -116,7 +128,7 @@ export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
     private readonly state: StringRuleState = {},
     common: CommonRuleState<string> = { optional: false },
   ) {
-    super("string", common);
+    super("string", common, "string");
   }
 
   public optional(): StringRule<TOutput | undefined> {
@@ -186,7 +198,7 @@ export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
   ): TOutput | undefined {
     const resolved = this.resolveRaw(key, raw, issues, "a string");
 
-    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+    if (resolved.kind === "undefined" || resolved.kind === "error") {
       return undefined;
     }
 
@@ -247,7 +259,7 @@ export class NumberRule<TOutput = number> extends BaseRule<number, TOutput> {
     private readonly state: NumberRuleState = {},
     common: CommonRuleState<number> = { optional: false },
   ) {
-    super("number", common);
+    super("number", common, "number");
   }
 
   public optional(): NumberRule<TOutput | undefined> {
@@ -316,7 +328,7 @@ export class NumberRule<TOutput = number> extends BaseRule<number, TOutput> {
   ): TOutput | undefined {
     const resolved = this.resolveRaw(key, raw, issues, "a number");
 
-    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+    if (resolved.kind === "undefined" || resolved.kind === "error") {
       return undefined;
     }
 
@@ -396,7 +408,7 @@ export class BooleanRule<TOutput = boolean> extends BaseRule<boolean, TOutput> {
   public constructor(
     common: CommonRuleState<boolean> = { optional: false },
   ) {
-    super("boolean", common);
+    super("boolean", common, "boolean");
   }
 
   public optional(): BooleanRule<TOutput | undefined> {
@@ -444,7 +456,7 @@ export class BooleanRule<TOutput = boolean> extends BaseRule<boolean, TOutput> {
       return resolved.value as TOutput;
     }
 
-    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+    if (resolved.kind === "undefined" || resolved.kind === "error") {
       return undefined;
     }
 
@@ -471,7 +483,7 @@ export class BooleanRule<TOutput = boolean> extends BaseRule<boolean, TOutput> {
 
 export class UrlRule<TOutput = string> extends BaseRule<string, TOutput> {
   public constructor(common: CommonRuleState<string> = { optional: false }) {
-    super("url", common);
+    super("url", common, "string");
   }
 
   public optional(): UrlRule<TOutput | undefined> {
@@ -510,7 +522,7 @@ export class UrlRule<TOutput = string> extends BaseRule<string, TOutput> {
   ): TOutput | undefined {
     const resolved = this.resolveRaw(key, raw, issues, "a valid URL");
 
-    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+    if (resolved.kind === "undefined" || resolved.kind === "error") {
       return undefined;
     }
 
@@ -537,7 +549,7 @@ export class UrlRule<TOutput = string> extends BaseRule<string, TOutput> {
 
 export class EmailRule<TOutput = string> extends BaseRule<string, TOutput> {
   public constructor(common: CommonRuleState<string> = { optional: false }) {
-    super("email", common);
+    super("email", common, "string");
   }
 
   public optional(): EmailRule<TOutput | undefined> {
@@ -576,7 +588,7 @@ export class EmailRule<TOutput = string> extends BaseRule<string, TOutput> {
   ): TOutput | undefined {
     const resolved = this.resolveRaw(key, raw, issues, "a valid email address");
 
-    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+    if (resolved.kind === "undefined" || resolved.kind === "error") {
       return undefined;
     }
 
@@ -609,7 +621,7 @@ export class EnumRule<
     values: TValues,
     common: CommonRuleState<TValues[number]> = { optional: false },
   ) {
-    super("enum", common);
+    super("enum", common, "string");
     // Copy the tuple so edits to the caller's array cannot change this rule.
     this.values = [...values] as TValues;
   }
@@ -653,7 +665,7 @@ export class EnumRule<
     const expected = `one of: ${this.values.join(", ")}`;
     const resolved = this.resolveRaw(key, raw, issues, expected);
 
-    if (resolved.kind === "undefined" || resolved.kind === "missing") {
+    if (resolved.kind === "undefined" || resolved.kind === "error") {
       return undefined;
     }
 
