@@ -71,6 +71,17 @@ abstract class BaseRule<TParsed, TOutput> implements EnvRule<TOutput> {
     expected: string,
   ): ResolvedRaw<TParsed> {
     if (raw !== undefined) {
+      // Custom environment maps passed by JavaScript callers may contain
+      // non-string values. Do not coerce them or bypass defaults/constraints.
+      if (typeof raw !== "string") {
+        this.pushIssue(issues, {
+          code: "invalid_type",
+          expected: "a string environment value",
+          key,
+          message: `${key} must be a string environment value.`,
+        });
+        return { kind: "error" };
+      }
       return { kind: "value", raw };
     }
 

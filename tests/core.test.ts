@@ -227,6 +227,48 @@ describe("validateEnv", () => {
     });
   });
 
+  it("aggregates non-string runtime environment values without coercion", () => {
+    const schema = {
+      NAME: string().optional(),
+      COUNT: number().default(3),
+      FLAG: boolean(),
+      URL: url(),
+      EMAIL: email(),
+      MODE: enumValue(["production"]),
+      MISSING: string(),
+    };
+    const env = {
+      NAME: 12,
+      COUNT: false,
+      FLAG: null,
+      URL: new URL("https://example.com"),
+      EMAIL: { toString: () => { throw new Error("must not coerce"); } },
+      MODE: ["production"],
+    } as unknown as Record<string, string | undefined>;
+
+    const result = safeValidateEnv(schema, { env });
+    expect(result).toEqual({
+      success: false,
+      issues: [
+        ...["NAME", "COUNT", "FLAG", "URL", "EMAIL", "MODE"].map((key) =>
+          expect.objectContaining({ key, code: "invalid_type", expected: "a string environment value" }),
+        ),
+        expect.objectContaining({ key: "MISSING", code: "missing" }),
+      ],
+    });
+    if (!result.success) {
+      expect(result.issues.every((issue) => issue.received === undefined)).toBe(true);
+    }
+    expect(() => validateEnv(schema, { env })).toThrow("Environment validation failed.");
+  });
+
+  it("still treats undefined as missing and uses defaults for absent values", () => {
+    expect(validateEnv(
+      { NAME: string().optional(), COUNT: number().default(3), FLAG: boolean() },
+      { env: { NAME: undefined, COUNT: undefined, FLAG: "false" } },
+    )).toEqual({ NAME: undefined, COUNT: 3, FLAG: false });
+  });
+
   it("rejects defaults with the wrong runtime type without coercing them", () => {
     // JavaScript callers are not protected by the TypeScript signatures.
     const schema = {

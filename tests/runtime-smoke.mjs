@@ -38,5 +38,15 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
     { FLAG: false },
     format,
   );
+  const invalidEnv = api.safeValidateEnv(
+    { PORT: api.number(), FLAG: api.boolean(), NAME: api.string() },
+    { env: { PORT: 8080, FLAG: false, NAME: null } },
+  );
+  assert.equal(invalidEnv.success, false, format);
+  assert.deepEqual(
+    invalidEnv.issues.map(({ key, code, received }) => [key, code, received]),
+    [["PORT", "invalid_type", undefined], ["FLAG", "invalid_type", undefined], ["NAME", "invalid_type", undefined]],
+    format,
+  );
   console.log(`${format} runtime smoke passed on ${process.version}`);
 }
