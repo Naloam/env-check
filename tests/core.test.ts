@@ -70,6 +70,41 @@ describe("validateEnv", () => {
     });
   });
 
+  it.each([NaN, Infinity, -Infinity, "5", undefined, null])(
+    "rejects invalid numeric rule bounds (%s) at schema construction",
+    (value) => {
+      const bound = value as number;
+      expect(() => number().min(bound)).toThrow(TypeError);
+      expect(() => number().max(bound)).toThrow(TypeError);
+    },
+  );
+
+  it.each([NaN, Infinity, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "5", undefined, null])(
+    "rejects invalid string length bounds (%s) at schema construction",
+    (value) => {
+      const bound = value as number;
+      expect(() => string().minLength(bound)).toThrow(TypeError);
+      expect(() => string().maxLength(bound)).toThrow(TypeError);
+    },
+  );
+
+  it("preserves zero lengths and finite fractional or negative numeric bounds", () => {
+    const schema = {
+      EMPTY: string().minLength(0).maxLength(0),
+      VALUE: number().min(-1.5).max(0.25),
+    };
+    expect(validateEnv(schema, { env: { EMPTY: "", VALUE: "-1.5" } })).toEqual({
+      EMPTY: "", VALUE: -1.5,
+    });
+    expect(safeValidateEnv(schema, { env: { EMPTY: "x", VALUE: "0.5" } })).toEqual({
+      success: false,
+      issues: [
+        expect.objectContaining({ key: "EMPTY", code: "too_big" }),
+        expect.objectContaining({ key: "VALUE", code: "too_big" }),
+      ],
+    });
+  });
+
   it("parses a mixed schema and preserves useful types", () => {
     const env = validateEnv(
       {

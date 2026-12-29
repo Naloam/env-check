@@ -172,6 +172,9 @@ export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
   }
 
   public minLength(minLength: number): StringRule<TOutput> {
+    if (!Number.isSafeInteger(minLength) || minLength < 0) {
+      throw new TypeError("minLength requires a non-negative safe integer.");
+    }
     return new StringRule<TOutput>(
       {
         ...this.state,
@@ -182,6 +185,9 @@ export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
   }
 
   public maxLength(maxLength: number): StringRule<TOutput> {
+    if (!Number.isSafeInteger(maxLength) || maxLength < 0) {
+      throw new TypeError("maxLength requires a non-negative safe integer.");
+    }
     return new StringRule<TOutput>(
       {
         ...this.state,
@@ -303,6 +309,9 @@ export class NumberRule<TOutput = number> extends BaseRule<number, TOutput> {
   }
 
   public min(min: number): NumberRule<TOutput> {
+    if (!Number.isFinite(min)) {
+      throw new TypeError("min requires a finite number.");
+    }
     return new NumberRule<TOutput>(
       {
         ...this.state,
@@ -313,6 +322,9 @@ export class NumberRule<TOutput = number> extends BaseRule<number, TOutput> {
   }
 
   public max(max: number): NumberRule<TOutput> {
+    if (!Number.isFinite(max)) {
+      throw new TypeError("max requires a finite number.");
+    }
     return new NumberRule<TOutput>(
       {
         ...this.state,

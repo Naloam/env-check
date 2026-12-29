@@ -70,6 +70,8 @@ Number guards:
 - `.max(value)`
 - `.int()`
 
+Length bounds must be non-negative safe integers, and numeric bounds must be finite numbers. Invalid bounds throw `TypeError` when defining the rule.
+
 Entry points:
 
 - `validateEnv(schema, options)` throws `EnvCheckError` on failure

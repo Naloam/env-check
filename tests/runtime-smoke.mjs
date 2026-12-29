@@ -48,5 +48,9 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
     [["PORT", "invalid_type", undefined], ["FLAG", "invalid_type", undefined], ["NAME", "invalid_type", undefined]],
     format,
   );
+  assert.throws(() => api.number().min(NaN), TypeError, format);
+  assert.throws(() => api.number().max("65535"), TypeError, format);
+  assert.throws(() => api.string().minLength(-1), TypeError, format);
+  assert.throws(() => api.string().maxLength(1.5), TypeError, format);
   console.log(`${format} runtime smoke passed on ${process.version}`);
 }
