@@ -78,6 +78,8 @@ Entry points:
 - `safeValidateEnv(schema, options)` returns `{ success, data | issues }`
 - `formatEnvIssues(issues, options)` renders a readable error string
 
+Both validation entry points throw `TypeError` for an invalid explicitly supplied schema rule (such as `undefined` or an object without a callable `parse`). Use `.optional()` for variables that may be absent.
+
 ## Error Output
 
 When validation fails, startup gets one aggregated error:

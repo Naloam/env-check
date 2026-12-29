@@ -29,11 +29,11 @@ export function safeValidateEnv<TSchema extends EnvSchema>(
 
   for (const key of Object.keys(schema) as Array<keyof TSchema>) {
     const rule = schema[key];
-    if (!rule) {
-      continue;
+    const name = String(key);
+    if (!rule || typeof rule.parse !== "function") {
+      throw new TypeError(`Invalid environment rule for ${name}: expected a parse function.`);
     }
     const previousIssueCount = issues.length;
-    const name = String(key);
     const raw = Object.prototype.hasOwnProperty.call(env, name) ? env[name] : undefined;
     const value = rule.parse(name, raw, issues);
 

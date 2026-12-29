@@ -52,5 +52,10 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
   assert.throws(() => api.number().max("65535"), TypeError, format);
   assert.throws(() => api.string().minLength(-1), TypeError, format);
   assert.throws(() => api.string().maxLength(1.5), TypeError, format);
+  assert.throws(
+    () => api.safeValidateEnv({ REQUIRED: undefined }, { env: {} }),
+    { name: "TypeError", message: "Invalid environment rule for REQUIRED: expected a parse function." },
+    format,
+  );
   console.log(`${format} runtime smoke passed on ${process.version}`);
 }

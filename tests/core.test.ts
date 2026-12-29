@@ -9,6 +9,7 @@ import {
   string,
   url,
   validateEnv,
+  type EnvRule,
 } from "../src/index";
 
 describe("validateEnv", () => {
@@ -33,6 +34,28 @@ describe("validateEnv", () => {
     expect(Object.prototype.hasOwnProperty.call(env, "__proto__")).toBe(true);
     expect(env["__proto__"]).toBe("literal");
     expect(env.constructor).toBe("another");
+  });
+
+  it.each([undefined, null, false, 0, "", {}, { parse: "not a function" }])(
+    "rejects an invalid explicit schema rule (%s)",
+    (invalid) => {
+      const schema = { REQUIRED: invalid as unknown as EnvRule<string> };
+      const options = { env: { REQUIRED: "present" } };
+      expect(() => safeValidateEnv(schema, options)).toThrow(
+        new TypeError("Invalid environment rule for REQUIRED: expected a parse function."),
+      );
+      expect(() => validateEnv(schema, options)).toThrow(TypeError);
+    },
+  );
+
+  it("keeps empty schemas and structurally compatible custom rules valid", () => {
+    const custom: EnvRule<string> = {
+      parse: (_key, raw) => raw?.toUpperCase(),
+    };
+    expect(validateEnv({}, { env: {} })).toEqual({});
+    expect(validateEnv({ CUSTOM: custom, OPTIONAL: string().optional() }, {
+      env: { CUSTOM: "value" },
+    })).toEqual({ CUSTOM: "VALUE", OPTIONAL: undefined });
   });
 
   it("guards enum definitions against runtime misuse", () => {
