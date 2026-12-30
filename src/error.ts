@@ -28,8 +28,9 @@ const SENSITIVE_KEY_PATTERN =
 // Look for userinfo in the authority even when the URL is too malformed to parse.
 const URL_USERINFO_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\r\n]*@/i;
 
-// Inspect the query even if the URL is too malformed for the URL constructor.
+// Inspect query and fragment fields even if the URL is too malformed to parse.
 const URL_QUERY_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^?#]*\?([^#]*)/i;
+const URL_FRAGMENT_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^#]*#(.*)/i;
 const SIGNATURE_PARAM_PATTERN = /^(?:sig|signature)$/i;
 
 function hasSensitiveParams(params: URLSearchParams): boolean {
@@ -41,12 +42,35 @@ function hasSensitiveParams(params: URLSearchParams): boolean {
   return false;
 }
 
+function hasSensitiveFragment(fragment: string): boolean {
+  // A fragment may carry form-style credentials (e.g. access_token=...).
+  // Unlike a query, a fragment may just be an anchor or a route; only inspect
+  // actual key=value fields with parameter-like names.
+  for (const field of fragment.split("&")) {
+    if (field.indexOf("=") <= 0) continue;
+    const key = new URLSearchParams(field).keys().next().value;
+    if (
+      key &&
+      /^[a-z0-9_.-]+$/i.test(key) &&
+      (SENSITIVE_KEY_PATTERN.test(key) || SIGNATURE_PARAM_PATTERN.test(key))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function hasSensitiveUrlValue(received: string): boolean {
   // URL parsing normalizes ASCII tabs/newlines and accepts some noncanonical
   // authorities. Inspect the parsed fields as well as malformed URL text.
   try {
     const url = new URL(received);
-    if (url.username || url.password || hasSensitiveParams(url.searchParams)) {
+    if (
+      url.username ||
+      url.password ||
+      hasSensitiveParams(url.searchParams) ||
+      hasSensitiveFragment(url.hash.slice(1))
+    ) {
       return true;
     }
   } catch {
@@ -55,9 +79,11 @@ function hasSensitiveUrlValue(received: string): boolean {
 
   const normalized = received.trimStart().replace(/[\t\r\n]/g, "");
   const query = URL_QUERY_PATTERN.exec(normalized)?.[1];
+  const fragment = URL_FRAGMENT_PATTERN.exec(normalized)?.[1];
   return (
     URL_USERINFO_PATTERN.test(normalized) ||
-    (query !== undefined && hasSensitiveParams(new URLSearchParams(query)))
+    (query !== undefined && hasSensitiveParams(new URLSearchParams(query))) ||
+    (fragment !== undefined && hasSensitiveFragment(fragment))
   );
 }
 

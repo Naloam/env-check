@@ -57,5 +57,15 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
     { name: "TypeError", message: "Invalid environment rule for REQUIRED: expected a parse function." },
     format,
   );
+  assert.throws(
+    () => api.validateEnv(
+      { APP_URL: api.string().pattern(/^http:/) },
+      { env: { APP_URL: "https://example.test/#access_token=fixture-value" } },
+    ),
+    (err) => err instanceof api.EnvCheckError &&
+      err.message.includes('Received "[redacted]"') &&
+      !err.message.includes("fixture-value"),
+    format,
+  );
   console.log(`${format} runtime smoke passed on ${process.version}`);
 }

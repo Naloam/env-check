@@ -94,7 +94,7 @@ Environment validation failed.
 Fix the variables above in .env, then restart the app.
 ```
 
-Formatted error messages redact received values for sensitive-looking keys such as `API_KEY`, `TOKEN`, or `PASSWORD`, and for URLs with credentials before the host or sensitive query parameters such as `token`, `api_key`, or `sig`. Structured issues are unchanged and should not be logged without filtering.
+Formatted error messages redact received values for sensitive-looking keys such as `API_KEY`, `TOKEN`, or `PASSWORD`, and for URLs with credentials before the host or sensitive query parameters such as `token`, `api_key`, or `sig`, or form-style fragment parameters such as `access_token=...`. Ordinary fragment anchors are left visible. Structured issues are unchanged and should not be logged without filtering.
 
 ## Non-Goals
 

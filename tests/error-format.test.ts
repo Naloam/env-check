@@ -98,8 +98,30 @@ describe("formatEnvIssues", () => {
   });
 
   it.each([
+    "https://example.test/#access_token=fixture-value",
+    "https://example.test/#mode=dev&Refresh_Token=fixture-value",
+    "https://example.test/#%69d_token=fixture-value",
+    "https://[invalid]#client_secret=fixture-value",
+    "https://example.test/#to\tken=fixture-value",
+    "https://example.test/#sig=fixture-value",
+  ])("redacts URL fragment credentials under ordinary keys", (received) => {
+    const schema = { APP_URL: string().pattern(/^http:/) };
+    const options = { env: { APP_URL: received } };
+    expect(() => validateEnv(schema, options)).toThrow('Received "[redacted]"');
+
+    const result = safeValidateEnv(schema, options);
+    if (result.success) throw new Error("Expected validation to fail.");
+    expect(formatEnvIssues(result.issues)).not.toContain("fixture-value");
+    expect(result.issues[0]?.received).toBe(received);
+  });
+
+  it.each([
     "https://example.test/?mode=dev",
     "https://example.test/#section?token=label",
+    "https://example.test/#token",
+    "https://example.test/#section",
+    "https://example.test/#mode=dev",
+    "https://example.test/#note=token%3Dlabel",
     "https://example.test/?note=token%3Dlabel",
     "https://example.test/?mo\tde=dev",
   ])("keeps non-sensitive URLs visible", (received) => {
