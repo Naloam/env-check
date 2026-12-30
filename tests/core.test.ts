@@ -429,3 +429,37 @@ describe("validateEnv", () => {
     ]);
   });
 });
+
+describe("exact integer environment values", () => {
+  it.each([
+    "9007199254740993", "-9007199254740993", "9007199254740992",
+    "0x20000000000000", "1e21",
+  ])("rejects unsafe integer %s", (raw) => {
+    const result = safeValidateEnv({ COUNT: number().int() }, { env: { COUNT: raw } });
+    expect(result).toMatchObject({ success: false, issues: [{ code: "invalid_format", expected: "a safe integer" }] });
+  });
+
+  it.each(["1.00000000000000001", "1e-999", "9007199254740990.9", "-2.000000000000000001"])(
+    "does not accept a fraction rounded to an integer: %s",
+    (raw) => {
+      const result = safeValidateEnv({ COUNT: number().int() }, { env: { COUNT: raw } });
+      expect(result).toMatchObject({ success: false, issues: [{ code: "invalid_format", expected: "an integer" }] });
+    },
+  );
+
+  it.each([
+    ["9007199254740991", Number.MAX_SAFE_INTEGER],
+    ["-9007199254740991", -Number.MAX_SAFE_INTEGER],
+    ["1.20e1", 12], [".5e1", 5], [" 12. ", 12],
+    ["0e-999", 0], ["0x10", 16], ["0b11", 3], ["0o10", 8],
+  ] as const)("retains supported exact integer syntax %s", (raw, expected) => {
+    expect(validateEnv({ COUNT: number().int() }, { env: { COUNT: raw } }).COUNT).toBe(expected);
+  });
+
+  it("rejects unsafe default integers but keeps finite non-integer rules unchanged", () => {
+    expect(safeValidateEnv({ COUNT: number().int().default(Number.MAX_SAFE_INTEGER + 1) }, { env: {} }))
+      .toMatchObject({ success: false, issues: [{ code: "invalid_format", expected: "a safe integer" }] });
+    expect(validateEnv({ COUNT: number() }, { env: { COUNT: "9007199254740992" } }).COUNT)
+      .toBe(9007199254740992);
+  });
+});

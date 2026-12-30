@@ -30,6 +30,21 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const BOOLEAN_TRUE_VALUES = new Set(["1", "true", "yes", "on"]);
 const BOOLEAN_FALSE_VALUES = new Set(["0", "false", "no", "off"]);
 
+// Number() can round a decimal fraction to an integer or underflow to zero.
+// Check the mathematical decimal scale before accepting an integer rule.
+// Radix-prefixed integer syntax is already handled by Number + isSafeInteger.
+function isExactIntegerText(raw: string): boolean {
+  const match = /^[+-]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(raw.trim());
+  if (!match) return true;
+  const fraction = match[2] ?? match[3] ?? "";
+  const digits = (match[1] ?? "") + fraction;
+  let end = digits.length;
+  while (end > 0 && digits.charCodeAt(end - 1) === 48) end--;
+  if (end === 0) return true; // Zero remains zero at any decimal scale.
+  const trailingZeros = digits.length - end;
+  return Number(match[4] ?? "0") >= fraction.length - trailingZeros;
+}
+
 export interface EnvRule<TOutput> {
   readonly _output?: TOutput;
   parse(
@@ -390,12 +405,24 @@ export class NumberRule<TOutput = number> extends BaseRule<number, TOutput> {
       return undefined;
     }
 
-    if (this.state.intOnly && !Number.isInteger(parsed)) {
+    if (this.state.intOnly && (!Number.isInteger(parsed) ||
+      (resolved.kind === "value" && !isExactIntegerText(resolved.raw)))) {
       this.pushIssue(issues, {
         code: "invalid_format",
         expected: "an integer",
         key,
         message: `${subject} must be an integer.`,
+        received: receivedValue,
+      });
+      return undefined;
+    }
+
+    if (this.state.intOnly && !Number.isSafeInteger(parsed)) {
+      this.pushIssue(issues, {
+        code: "invalid_format",
+        expected: "a safe integer",
+        key,
+        message: `${subject} must be a safe integer.`,
         received: receivedValue,
       });
       return undefined;

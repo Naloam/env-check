@@ -68,7 +68,7 @@ Number guards:
 
 - `.min(value)`
 - `.max(value)`
-- `.int()`
+- `.int()`: accepts exact safe integers (from `-Number.MAX_SAFE_INTEGER` to `Number.MAX_SAFE_INTEGER`). Rejects fractional text even if JavaScript would round it to an integer; supported radix and scientific integer syntax still works. For larger identifiers, use `string()` to preserve the original digits.
 
 Length bounds must be non-negative safe integers, and numeric bounds must be finite numbers. Invalid bounds throw `TypeError` when defining the rule.
 
