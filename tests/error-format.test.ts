@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -200,5 +201,25 @@ describe("EnvCheckError", () => {
         key: "APP_NAME",
       }),
     );
+  });
+});
+
+describe("EnvCheckError logging", () => {
+  it.each([
+    ["API_KEY", "synthetic-credential"],
+    ["DATABASE_URL", "postgres://fixture:synthetic-credential@db.example.test/app"],
+  ])("does not expose raw %s through default inspection or JSON", (key, raw) => {
+    try {
+      validateEnv({ [key]: string().pattern(/^accepted$/) }, { env: { [key]: raw } });
+      throw new Error("Expected validation to fail");
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvCheckError);
+      const envError = error as EnvCheckError;
+      expect(inspect(envError)).toContain('[redacted]');
+      expect(inspect(envError)).not.toContain("synthetic-credential");
+      expect(JSON.stringify(envError)).not.toContain("synthetic-credential");
+      expect(Object.keys(envError)).not.toContain("issues");
+      expect(envError.issues[0]?.received).toBe(raw);
+    }
   });
 });

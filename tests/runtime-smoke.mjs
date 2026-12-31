@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import * as esm from "@naloam/env-check";
 
@@ -77,5 +78,20 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
       !err.message.includes("fixture-value"),
     format,
   );
+  // Exercise the actual package startup failure, not only Error.message.
+  const child = spawnSync(process.execPath, [
+    "--input-type=" + (format === "ESM" ? "module" : "commonjs"),
+    "-e",
+    (format === "ESM"
+      ? 'import { validateEnv, string } from "@naloam/env-check";'
+      : 'const { validateEnv, string } = require("@naloam/env-check");') +
+      'validateEnv({API_KEY: string().minLength(80)});',
+  ], {
+    encoding: "utf8",
+    env: { ...process.env, API_KEY: "synthetic-startup-credential" },
+  });
+  assert.equal(child.status, 1, format);
+  assert.match(child.stderr, /Received "\[redacted\]"/, format);
+  assert.ok(!child.stderr.includes("synthetic-startup-credential"), format);
   console.log(`${format} runtime smoke passed on ${process.version}`);
 }

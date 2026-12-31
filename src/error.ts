@@ -147,7 +147,7 @@ export function formatEnvIssues(
 }
 
 export class EnvCheckError extends Error {
-  public readonly issues: ValidationIssue[];
+  public declare readonly issues: ValidationIssue[];
 
   public constructor(
     issues: ValidationIssue[],
@@ -155,6 +155,14 @@ export class EnvCheckError extends Error {
   ) {
     super(formatEnvIssues(issues, options));
     this.name = "EnvCheckError";
-    this.issues = issues;
+    // Node prints enumerable Error properties on uncaught exceptions and
+    // console.error. Keep raw diagnostics available by explicit access, but
+    // do not expose them in default object inspection or JSON serialization.
+    Object.defineProperty(this, "issues", {
+      value: issues,
+      enumerable: false,
+      configurable: true,
+      writable: true,
+    });
   }
 }
