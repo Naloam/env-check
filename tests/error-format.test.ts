@@ -87,6 +87,12 @@ describe("formatEnvIssues", () => {
     "https://example.test/?mode=dev&Sig=fixture-value",
     "https://[invalid]?password=fixture-value",
     "https://example.test/?to\tken=fixture-value",
+    "https://s3.test/?X-Amz-Signature=fixture-value",
+    "https://gcs.test/?x-goog-signature=fixture-value",
+    "https://s3.test/?%58-Amz-Signature=fixture-value",
+    "https://[invalid]?X-Goog-Signature=fixture-value",
+    "https://gcs.test/?X-Goog-Credential=fixture-value",
+    "https://s3.test/?X-Amz-Credential=fixture-value",
   ])("redacts URL query credentials under ordinary keys", (received) => {
     const schema = { APP_URL: string().pattern(/^http:/) };
     const options = { env: { APP_URL: received } };
@@ -105,6 +111,7 @@ describe("formatEnvIssues", () => {
     "https://[invalid]#client_secret=fixture-value",
     "https://example.test/#to\tken=fixture-value",
     "https://example.test/#sig=fixture-value",
+    "https://s3.test/#X-Amz-Signature=fixture-value",
   ])("redacts URL fragment credentials under ordinary keys", (received) => {
     const schema = { APP_URL: string().pattern(/^http:/) };
     const options = { env: { APP_URL: received } };
@@ -118,6 +125,8 @@ describe("formatEnvIssues", () => {
 
   it.each([
     "https://example.test/?mode=dev",
+    "https://example.test/?X-Amz-Algorithm=AWS4-HMAC-SHA256",
+    "https://example.test/?signature_color=blue",
     "https://example.test/#section?token=label",
     "https://example.test/#token",
     "https://example.test/#section",
@@ -208,6 +217,7 @@ describe("EnvCheckError logging", () => {
   it.each([
     ["API_KEY", "synthetic-credential"],
     ["DATABASE_URL", "postgres://fixture:synthetic-credential@db.example.test/app"],
+    ["DOWNLOAD_URL", "https://s3.test/?X-Amz-Signature=synthetic-credential"],
   ])("does not expose raw %s through default inspection or JSON", (key, raw) => {
     try {
       validateEnv({ [key]: string().pattern(/^accepted$/) }, { env: { [key]: raw } });

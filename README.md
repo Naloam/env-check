@@ -94,7 +94,7 @@ Environment validation failed.
 Fix the variables above in .env, then restart the app.
 ```
 
-Formatted error messages redact received values for sensitive-looking keys such as `API_KEY`, `TOKEN`, or `PASSWORD`, and for URLs with credentials before the host or sensitive query parameters such as `token`, `api_key`, or `sig`, or form-style fragment parameters such as `access_token=...`. Ordinary fragment anchors are left visible. The raw structured issues remain available through `safeValidateEnv(...).issues` on failure or `EnvCheckError.issues`. On the thrown error, `issues` is non-enumerable so default Node error logging and JSON serialization do not expose raw values. Explicit access (including inspection with hidden properties enabled) can still reveal them; do not log raw issues without filtering.
+Formatted error messages redact received values for sensitive-looking keys such as `API_KEY`, `TOKEN`, or `PASSWORD`, and for URLs with credentials before the host or sensitive query parameters such as `token`, `api_key`, `sig`, or AWS/GCS signed-URL parameters (`X-Amz-Signature`, `X-Goog-Signature`, and their credential fields), or form-style fragment parameters such as `access_token=...`. Ordinary fragment anchors are left visible. The raw structured issues remain available through `safeValidateEnv(...).issues` on failure or `EnvCheckError.issues`. On the thrown error, `issues` is non-enumerable so default Node error logging and JSON serialization do not expose raw values. Explicit access (including inspection with hidden properties enabled) can still reveal them; do not log raw issues without filtering.
 
 ## Non-Goals
 

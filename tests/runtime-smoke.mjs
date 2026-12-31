@@ -85,13 +85,19 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
     (format === "ESM"
       ? 'import { validateEnv, string } from "@naloam/env-check";'
       : 'const { validateEnv, string } = require("@naloam/env-check");') +
-      'validateEnv({API_KEY: string().minLength(80)});',
+      'validateEnv({API_KEY: string().minLength(80), DOWNLOAD_URL: string().pattern(/^http:/)});',
   ], {
     encoding: "utf8",
-    env: { ...process.env, API_KEY: "synthetic-startup-credential" },
+    env: {
+      ...process.env,
+      API_KEY: "synthetic-startup-credential",
+      DOWNLOAD_URL: "https://s3.test/?X-Amz-Signature=fixture-signed-url",
+    },
   });
   assert.equal(child.status, 1, format);
   assert.match(child.stderr, /Received "\[redacted\]"/, format);
   assert.ok(!child.stderr.includes("synthetic-startup-credential"), format);
+  assert.match(child.stderr, /DOWNLOAD_URL is invalid[^\n]*Received "\[redacted\]"/, format);
+  assert.ok(!child.stderr.includes("fixture-signed-url"), format);
   console.log(`${format} runtime smoke passed on ${process.version}`);
 }

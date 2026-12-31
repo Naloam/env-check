@@ -31,7 +31,9 @@ const URL_USERINFO_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\r\n]*@/i;
 // Inspect query and fragment fields even if the URL is too malformed to parse.
 const URL_QUERY_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^?#]*\?([^#]*)/i;
 const URL_FRAGMENT_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^#]*#(.*)/i;
-const SIGNATURE_PARAM_PATTERN = /^(?:sig|signature)$/i;
+// AWS SigV4 and Google Cloud V4 use prefixed signature/credential
+// parameters; an ordinary URL key may still contain a signed download link.
+const SIGNATURE_PARAM_PATTERN = /^(?:sig|signature|x-(?:amz|goog)-(?:signature|credential))$/i;
 
 function hasSensitiveParams(params: URLSearchParams): boolean {
   for (const key of params.keys()) {
