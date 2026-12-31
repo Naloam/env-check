@@ -1,9 +1,11 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { runInNewContext } from "node:vm";
 
 import {
   boolean,
   email,
   enumValue,
+  EnumRule,
   number,
   safeValidateEnv,
   string,
@@ -461,5 +463,53 @@ describe("exact integer environment values", () => {
       .toMatchObject({ success: false, issues: [{ code: "invalid_format", expected: "a safe integer" }] });
     expect(validateEnv({ COUNT: number() }, { env: { COUNT: "9007199254740992" } }).COUNT)
       .toBe(9007199254740992);
+  });
+});
+
+describe("rule configuration integrity", () => {
+  const invalidEnums: unknown[] = ["ab", {length: 1, 0: "a"}, new Set(["a"]), null, undefined, new Array(1), []];
+  for (const [i, choices] of invalidEnums.entries()) {
+    it(`rejects invalid enum definition #${i + 1}`, () => {
+      const values = choices as readonly [string, ...string[]];
+      expect(() => enumValue(values)).toThrow(TypeError);
+      expect(() => new EnumRule(values)).toThrow(TypeError);
+    });
+  }
+
+  it("guards the directly exported enum constructor against non-string choices", () => {
+    expect(() => new EnumRule(["a", 2] as unknown as readonly [string, ...string[]])).toThrow(TypeError);
+  });
+
+  const invalidPatterns: unknown[] = [null, undefined, "a", 4, {test: () => true}, {[Symbol.toStringTag]: "RegExp"}];
+  for (const [i, pattern] of invalidPatterns.entries()) {
+    it(`rejects invalid pattern #${i + 1} at declaration`, () => {
+      expect(() => string().pattern(pattern as RegExp)).toThrow(TypeError);
+    });
+  }
+
+  it("snapshots a supplied regexp rather than allowing later compile to change the rule", () => {
+    const regex = /^original$/g;
+    regex.lastIndex = 3;
+    const rule = string().pattern(regex);
+    regex.compile("^changed$", "g");
+    expect(validateEnv({ VALUE: rule }, { env: { VALUE: "original" } })).toEqual({ VALUE: "original" });
+    expect(safeValidateEnv({ VALUE: rule }, { env: { VALUE: "changed" } }).success).toBe(false);
+  });
+
+  it("clears the previous label when replacing a pattern without a label", () => {
+    const rule = string().pattern(/^old$/, "old label").pattern(/^new$/);
+    const result = safeValidateEnv({ VALUE: rule }, { env: { VALUE: "bad" } });
+    expect(result).toEqual({ success: false, issues: [expect.objectContaining({
+      key: "VALUE", expected: "pattern /^new$/",
+    })] });
+    expect(validateEnv({ VALUE: rule }, { env: { VALUE: "new" } })).toEqual({VALUE: "new"});
+  });
+
+  it("still accepts real regular expressions from another realm", () => {
+    const regex = runInNewContext("/^ok$/gy") as RegExp;
+    regex.lastIndex = 2;
+    const schema = { VALUE: string().pattern(regex) };
+    expect(validateEnv(schema, { env: { VALUE: "ok" } })).toEqual({ VALUE: "ok" });
+    expect(regex.lastIndex).toBe(2);
   });
 });

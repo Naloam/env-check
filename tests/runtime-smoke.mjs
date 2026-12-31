@@ -48,6 +48,16 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
     [["PORT", "invalid_type", undefined], ["FLAG", "invalid_type", undefined], ["NAME", "invalid_type", undefined]],
     format,
   );
+  assert.throws(() => api.enumValue("ab"), TypeError, format);
+  assert.throws(() => new api.EnumRule([]), TypeError, format);
+  assert.throws(() => api.string().pattern("a"), TypeError, format);
+  const snapshot = /^original$/g;
+  const config = { VALUE: api.string().pattern(snapshot, "original label") };
+  snapshot.compile("^changed$");
+  assert.deepEqual(api.validateEnv(config, { env: { VALUE: "original" } }), { VALUE: "original" }, format);
+  const relabeled = api.safeValidateEnv({ VALUE: config.VALUE.pattern(/^next$/) }, { env: { VALUE: "bad" } });
+  assert.equal(relabeled.success, false, format);
+  assert.equal(relabeled.issues[0].expected, "pattern /^next$/", format);
   assert.throws(() => api.number().min(NaN), TypeError, format);
   assert.throws(() => api.number().max("65535"), TypeError, format);
   assert.throws(() => api.string().minLength(-1), TypeError, format);

@@ -49,7 +49,7 @@ Core validators:
 - `boolean()`
 - `url()`
 - `email()`
-- `enumValue([...])`
+- `enumValue([...])`: requires a non-empty array of strings; sparse arrays and non-arrays are invalid.
 
 Shared modifiers:
 
@@ -62,7 +62,7 @@ String guards:
 
 - `.minLength(value)`
 - `.maxLength(value)`
-- `.pattern(regex, label?)`
+- `.pattern(regex, label?)`: requires a RegExp and snapshots its source and flags. Replacing a pattern without a label clears the previous label.
 
 Number guards:
 

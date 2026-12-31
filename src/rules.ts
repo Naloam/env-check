@@ -1,3 +1,4 @@
+import { types } from "node:util";
 import type { ValidationIssue, ValidationIssueCode } from "./error";
 
 interface CommonRuleState<TParsed> {
@@ -213,10 +214,17 @@ export class StringRule<TOutput = string> extends BaseRule<string, TOutput> {
   }
 
   public pattern(pattern: RegExp, label?: string): StringRule<TOutput> {
+    if (!types.isRegExp(pattern)) {
+      throw new TypeError("pattern requires a RegExp.");
+    }
+    // Snapshot the native source/flags. Calling compile() or modifying lastIndex
+    // on the caller's RegExp must not mutate this rule. Clear the old label when
+    // a new pattern is supplied without one.
+    const { patternLabel: _previousLabel, ...state } = this.state;
     return new StringRule<TOutput>(
       {
-        ...this.state,
-        pattern,
+        ...state,
+        pattern: new RegExp(pattern.source, pattern.flags),
         ...(label !== undefined ? { patternLabel: label } : {}),
       },
       this.common,
@@ -672,8 +680,21 @@ export class EnumRule<
     common: CommonRuleState<TValues[number]> = { optional: false },
   ) {
     super("enum", common, "string");
+    // Validate the public constructor as well as the factory. A JavaScript
+    // string is iterable but is not an array of allowed enum values.
+    if (!Array.isArray(values) || values.length === 0) {
+      throw new TypeError("enumValue requires at least one allowed value in an array.");
+    }
+    const copied: string[] = [];
+    for (let index = 0; index < values.length; index++) {
+      const value = values[index];
+      if (!Object.prototype.hasOwnProperty.call(values, index) || typeof value !== "string") {
+        throw new TypeError("enumValue only accepts string values.");
+      }
+      copied.push(value);
+    }
     // Copy the tuple so edits to the caller's array cannot change this rule.
-    this.values = [...values] as TValues;
+    this.values = copied as unknown as TValues;
   }
 
   public optional(): EnumRule<TValues, TOutput | undefined> {
@@ -761,16 +782,6 @@ export function email(): EmailRule<string> {
 export function enumValue<const TValues extends readonly [string, ...string[]]>(
   values: TValues,
 ): EnumRule<TValues, TValues[number]> {
-  if (values.length === 0) {
-    throw new TypeError("enumValue requires at least one allowed value.");
-  }
-
-  for (const value of values) {
-    if (typeof value !== "string") {
-      throw new TypeError("enumValue only accepts string values.");
-    }
-  }
-
   return new EnumRule(values);
 }
 
