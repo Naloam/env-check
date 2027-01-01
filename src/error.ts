@@ -98,11 +98,15 @@ function formatReceivedValue(key: string, received: string): string {
     return '"[redacted]"';
   }
 
-  if (received.length <= 60) {
-    return JSON.stringify(received);
-  }
-
-  return JSON.stringify(`${received.slice(0, 57)}...`);
+  const display = received.length <= 60 ? received : `${received.slice(0, 57)}...`;
+  // JSON.stringify already escapes C0 controls, quotes and backslashes.
+  // Also escape DEL/C1 terminal controls, Unicode line separators and bidi
+  // formatting controls to prevent them from altering the log display.
+  // Keep this a valid JSON string literal and leave ordinary Unicode intact.
+  return JSON.stringify(display).replace(
+    /[\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u206f]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 }
 
 export function formatEnvIssues(

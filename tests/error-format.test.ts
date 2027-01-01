@@ -233,3 +233,42 @@ describe("EnvCheckError logging", () => {
     }
   });
 });
+
+describe("received value display safety", () => {
+  function check(raw: string) {
+    const result = safeValidateEnv(
+      { VALUE: string().pattern(/^accepted$/) },
+      { env: { VALUE: raw } },
+    );
+    if (result.success) throw new Error("Expected validation to fail");
+    const message = formatEnvIssues(result.issues);
+    expect(result.issues[0]?.received).toBe(raw);
+    const line = message.split("\n").find(line => line.startsWith("- VALUE"))!;
+    const literal = line.slice(line.indexOf("Received ") + "Received ".length, -1);
+    expect(literal).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u206f]/);
+    return JSON.parse(literal);
+  }
+
+  it.each([
+    "before\u009b2Jafter",
+    "before\u009d0;unexpected\u009cafter",
+    "a\u007fb\u0085c",
+    "a\u2028b\u2029c",
+    "a\u202eb\u202cc",
+    "a\u2066b\u2069c",
+    "a\u061cb\u200ec\u200fd",
+    "a\u206ab\u206fc",
+  ])("escapes unsafe display controls while retaining raw diagnostics: %j", raw => {
+    expect(check(raw)).toBe(raw);
+  });
+
+  it("preserves ordinary Unicode, emoji joining, quotes, and JSON escapes", () => {
+    const raw = '中文 👩‍💻 café "quoted" \\ \n\t\u001b';
+    expect(check(raw)).toBe(raw);
+  });
+
+  it("escapes controls in truncated values without changing the truncation policy", () => {
+    const raw = "prefix\u009b" + "x".repeat(80);
+    expect(check(raw)).toBe(raw.slice(0, 57) + "...");
+  });
+});
