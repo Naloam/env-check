@@ -12,6 +12,8 @@ import {
   url,
   validateEnv,
   type EnvRule,
+  type EnvSchema,
+  type ValidateEnvOptions,
 } from "../src/index";
 
 describe("validateEnv", () => {
@@ -49,6 +51,62 @@ describe("validateEnv", () => {
       expect(() => validateEnv(schema, options)).toThrow(TypeError);
     },
   );
+
+  it.each([null, false, 0, "", [], new Map(), new Date(), /schema/])(
+    "rejects invalid schema containers (%s) instead of validating nothing",
+    (schema) => {
+      expect(() => safeValidateEnv(schema as unknown as EnvSchema, { env: {} })).toThrow(
+        "Schema must be an object mapping environment names to rules.",
+      );
+    },
+  );
+
+  it("rejects enumerable symbol schema keys instead of silently omitting inferred output", () => {
+    const key = Symbol("NOT_AN_ENV_NAME");
+    const schema = { [key]: string() };
+    expect(() => validateEnv(schema, { env: {} })).toThrow(
+      "Schema keys must be string environment names.",
+    );
+  });
+
+  it.each([null, false, 0, "", [], new Map(), new Date()])(
+    "rejects invalid explicit env containers (%s) before applying defaults",
+    (env) => {
+      expect(() => validateEnv(
+        { NAME: string().default("fallback") },
+        { env: env as unknown as Record<string, string | undefined> },
+      )).toThrow("options.env must be an object mapping environment names to values.");
+    },
+  );
+
+  it.each([null, false, 0, "", [], new Map()])(
+    "rejects invalid options containers (%s)",
+    (options) => {
+      expect(() => safeValidateEnv({}, options as unknown as ValidateEnvOptions)).toThrow(
+        "Validation options must be an object.",
+      );
+    },
+  );
+
+  it("uses process.env only when no env map is provided and accepts record objects", () => {
+    const key = "ENV_CHECK_CONTAINER_FIXTURE";
+    const prior = process.env[key];
+    process.env[key] = "ambient-fixture";
+    try {
+      const schema = { [key]: string().default("fallback") };
+      expect(validateEnv(schema)).toEqual({ [key]: "ambient-fixture" });
+      expect(validateEnv(schema, { env: {} })).toEqual({ [key]: "fallback" });
+      expect(() => validateEnv(schema, { env: null as unknown as Record<string, string> })).toThrow(TypeError);
+      const map = Object.assign(Object.create(null), { [key]: "own" });
+      expect(validateEnv(schema, { env: map })).toEqual({ [key]: "own" });
+      expect(validateEnv(schema, { env: runInNewContext("({ ENV_CHECK_CONTAINER_FIXTURE: 'cross-realm' })") })).toEqual({ [key]: "cross-realm" });
+      expect(validateEnv(schema, { env: Object.create({ [key]: "inherited" }) })).toEqual({ [key]: "fallback" });
+      expect(validateEnv(schema, { env: process.env })).toEqual({ [key]: "ambient-fixture" });
+    } finally {
+      if (prior === undefined) delete process.env[key];
+      else process.env[key] = prior;
+    }
+  });
 
   it("keeps empty schemas and structurally compatible custom rules valid", () => {
     const custom: EnvRule<string> = {

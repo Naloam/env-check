@@ -78,7 +78,7 @@ Entry points:
 - `safeValidateEnv(schema, options)` returns `{ success, data | issues }`
 - `formatEnvIssues(issues, options)` renders a readable error string
 
-Both validation entry points throw `TypeError` for an invalid explicitly supplied schema rule (such as `undefined` or an object without a callable `parse`). Use `.optional()` for variables that may be absent.
+Both validation entry points require record objects for the schema, options, and any supplied `options.env` map; invalid containers (including arrays and `null`) and enumerable symbol schema keys throw `TypeError`. Only an omitted or `undefined` env map uses `process.env`; an explicit empty map stays empty. Both entry points also throw `TypeError` for an invalid explicitly supplied schema rule (such as `undefined` or an object without a callable `parse`). Use `.optional()` for variables that may be absent.
 
 ## Error Output
 

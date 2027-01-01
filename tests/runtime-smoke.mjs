@@ -23,6 +23,14 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
     api.EnvCheckError,
     format,
   );
+  for (const invalidSchema of [false, [], new Map(), { [Symbol("fixture")]: api.string() }]) {
+    assert.throws(() => api.safeValidateEnv(invalidSchema, { env: {} }), TypeError, format);
+  }
+  for (const invalidMap of [null, [], 0, new Map()]) {
+    assert.throws(() => api.validateEnv({ PORT: api.number().default(3000) }, { env: invalidMap }), TypeError, format);
+  }
+  assert.throws(() => api.safeValidateEnv({}, null), TypeError, format);
+  assert.deepEqual(api.validateEnv({ PORT: api.number().default(3000) }, { env: Object.create(null) }), { PORT: 3000 }, format);
   const invalidDefault = { FLAG: api.boolean().default("false") };
   assert.deepEqual(api.safeValidateEnv(invalidDefault, { env: {} }), {
     success: false,

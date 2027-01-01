@@ -19,11 +19,32 @@ export type SafeValidateEnvResult<TSchema extends EnvSchema> =
       issues: ValidationIssue[];
     };
 
+// Accept record objects (including null-prototype and cross-realm maps),
+// but not arrays, primitives or unrelated built-in objects.
+function isRecord(value: unknown): boolean {
+  return value !== null && typeof value === "object" &&
+    !Array.isArray(value) && Object.prototype.toString.call(value) === "[object Object]";
+}
+
 export function safeValidateEnv<TSchema extends EnvSchema>(
   schema: TSchema,
   options: ValidateEnvOptions = {},
 ): SafeValidateEnvResult<TSchema> {
-  const env = options.env ?? process.env;
+  if (!isRecord(schema)) {
+    throw new TypeError("Schema must be an object mapping environment names to rules.");
+  }
+  if (Object.getOwnPropertySymbols(schema).some((key) =>
+    Object.prototype.propertyIsEnumerable.call(schema, key))) {
+    throw new TypeError("Schema keys must be string environment names.");
+  }
+  if (!isRecord(options)) {
+    throw new TypeError("Validation options must be an object.");
+  }
+  const providedEnv = options.env;
+  if (providedEnv !== undefined && !isRecord(providedEnv)) {
+    throw new TypeError("options.env must be an object mapping environment names to values.");
+  }
+  const env = providedEnv === undefined ? process.env : providedEnv;
   const issues: ValidationIssue[] = [];
   const data = {} as InferSchema<TSchema>;
 
