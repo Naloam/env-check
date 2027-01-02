@@ -57,6 +57,28 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
     [["PORT", "invalid_type", undefined], ["FLAG", "invalid_type", undefined], ["NAME", "invalid_type", undefined]],
     format,
   );
+  let customCalls = 0;
+  const customRule = { parse(_key, raw) { customCalls++; return raw?.toUpperCase(); } };
+  const customFailure = api.safeValidateEnv(
+    { CUSTOM: customRule, REQUIRED: api.string() }, { env: { CUSTOM: 42 } },
+  );
+  assert.equal(customFailure.success, false, format);
+  assert.deepEqual(customFailure.issues.map(({ key, code, rule }) => [key, code, rule]),
+    [["CUSTOM", "invalid_type", "custom"], ["REQUIRED", "missing", "string"]], format);
+  assert.throws(() => api.validateEnv({ CUSTOM: customRule }, { env: { CUSTOM: null } }),
+    api.EnvCheckError, format);
+  assert.equal(customCalls, 0, format);
+  assert.deepEqual(api.validateEnv({ CUSTOM: customRule }, { env: { CUSTOM: "yes" } }),
+    { CUSTOM: "YES" }, format);
+  assert.equal(customCalls, 1, format);
+  const foreign = format === "ESM" ? cjs : esm;
+  const foreignRule = foreign.number().describe("Mixed entry point").example("1");
+  const mixedFailure = api.safeValidateEnv({ COUNT: foreignRule }, { env: { COUNT: false } });
+  assert.equal(mixedFailure.success, false, format);
+  assert.equal(mixedFailure.issues[0].rule, "number", format);
+  assert.equal(mixedFailure.issues[0].description, "Mixed entry point", format);
+  assert.equal(mixedFailure.issues[0].example, "1", format);
+
   assert.throws(() => api.enumValue("ab"), TypeError, format);
   assert.throws(() => new api.EnumRule([]), TypeError, format);
   assert.throws(() => api.string().pattern("a"), TypeError, format);

@@ -3,7 +3,7 @@ import {
   type FormatEnvIssuesOptions,
   type ValidationIssue,
 } from "./error";
-import type { EnvSchema, InferSchema } from "./rules";
+import { reportInvalidRaw, type EnvSchema, type InferSchema } from "./rules";
 
 export interface ValidateEnvOptions extends FormatEnvIssuesOptions {
   env?: Record<string, string | undefined>;
@@ -56,6 +56,12 @@ export function safeValidateEnv<TSchema extends EnvSchema>(
     }
     const previousIssueCount = issues.length;
     const raw = Object.prototype.hasOwnProperty.call(env, name) ? env[name] : undefined;
+    // Custom rule implementations receive the same string | undefined contract
+    // as built-ins, even when callers supply a malformed JavaScript env map.
+    if (raw !== undefined && typeof raw !== "string") {
+      reportInvalidRaw(rule, name, issues);
+      continue;
+    }
     const value = rule.parse(name, raw, issues);
 
     if (issues.length === previousIssueCount) {

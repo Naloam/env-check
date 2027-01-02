@@ -65,6 +65,33 @@ export type InferSchema<TSchema extends EnvSchema> = {
   [TKey in keyof TSchema]: InferRule<TSchema[TKey]>;
 };
 
+function invalidRawIssue(key: string): Omit<ValidationIssue, "rule"> {
+  return {
+    code: "invalid_type",
+    expected: "a string environment value",
+    key,
+    message: `${key} must be a string environment value.`,
+  };
+}
+
+// Keep diagnostics from built-in rules identical at the entry point and
+// when their public parse method is called directly.
+const addInvalidRawIssue = Symbol.for("@naloam/env-check/addInvalidRawIssue");
+
+export function reportInvalidRaw(
+  rule: EnvRule<unknown>,
+  key: string,
+  issues: ValidationIssue[],
+): void {
+  // ESM and CJS entry points can coexist in the same process.
+  const reporter = (rule as Partial<BaseRule<unknown, unknown>>)[addInvalidRawIssue];
+  if (typeof reporter === "function") {
+    reporter.call(rule, key, issues);
+  } else {
+    issues.push({ ...invalidRawIssue(key), rule: "custom" });
+  }
+}
+
 abstract class BaseRule<TParsed, TOutput> implements EnvRule<TOutput> {
   public declare readonly _output?: TOutput;
 
@@ -90,12 +117,7 @@ abstract class BaseRule<TParsed, TOutput> implements EnvRule<TOutput> {
       // Custom environment maps passed by JavaScript callers may contain
       // non-string values. Do not coerce them or bypass defaults/constraints.
       if (typeof raw !== "string") {
-        this.pushIssue(issues, {
-          code: "invalid_type",
-          expected: "a string environment value",
-          key,
-          message: `${key} must be a string environment value.`,
-        });
+        this[addInvalidRawIssue](key, issues);
         return { kind: "error" };
       }
       return { kind: "value", raw };
@@ -127,6 +149,10 @@ abstract class BaseRule<TParsed, TOutput> implements EnvRule<TOutput> {
       message: `${key} is required.`,
     });
     return { kind: "error" };
+  }
+
+  public [addInvalidRawIssue](key: string, issues: ValidationIssue[]): void {
+    this.pushIssue(issues, invalidRawIssue(key));
   }
 
   protected pushIssue(

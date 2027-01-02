@@ -380,6 +380,48 @@ describe("validateEnv", () => {
     expect(() => validateEnv(schema, { env })).toThrow("Environment validation failed.");
   });
 
+  it("rejects non-string inputs before invoking custom parsers and aggregates failures", () => {
+    let calls = 0;
+    const uppercase: EnvRule<string> = {
+      parse: (_key, raw) => { calls++; return raw?.toUpperCase(); },
+    };
+    const identity: EnvRule<string> = { parse: (_key, raw) => raw };
+    const schema = {
+      UPPER: uppercase, IDENTITY: identity,
+      COUNT: number().describe("Count hint").example("3"), REQUIRED: string(),
+    };
+    const env = {
+      UPPER: 42, IDENTITY: { toString() { throw new Error("must not coerce"); } },
+      COUNT: false,
+    } as unknown as Record<string, string | undefined>;
+    const result = safeValidateEnv(schema, { env });
+    expect(result).toEqual({
+      success: false,
+      issues: [
+        expect.objectContaining({ key: "UPPER", code: "invalid_type", rule: "custom", expected: "a string environment value" }),
+        expect.objectContaining({ key: "IDENTITY", code: "invalid_type", rule: "custom" }),
+        expect.objectContaining({ key: "COUNT", code: "invalid_type", rule: "number", description: "Count hint", example: "3" }),
+        expect.objectContaining({ key: "REQUIRED", code: "missing" }),
+      ],
+    });
+    expect(() => validateEnv(schema, { env })).toThrow("Environment validation failed.");
+    expect(calls).toBe(0);
+    if (!result.success) expect(result.issues.every(issue => issue.received === undefined)).toBe(true);
+    expect(validateEnv({ UPPER: uppercase, IDENTITY: identity }, { env: { UPPER: "yes", IDENTITY: "" } })).toEqual({
+      UPPER: "YES", IDENTITY: "",
+    });
+    expect(calls).toBe(1);
+  });
+
+  it("rejects malformed custom input rather than returning a wrongly typed success", () => {
+    const rule: EnvRule<string> = { parse: (_key, raw) => raw };
+    for (const raw of [null, false, 0, [], Symbol("fixture"), 3n]) {
+      expect(safeValidateEnv({ VALUE: rule }, {
+        env: { VALUE: raw } as unknown as Record<string, string | undefined>,
+      })).toEqual({ success: false, issues: [expect.objectContaining({ key: "VALUE", code: "invalid_type" })] });
+    }
+  });
+
   it("still treats undefined as missing and uses defaults for absent values", () => {
     expect(validateEnv(
       { NAME: string().optional(), COUNT: number().default(3), FLAG: boolean() },
