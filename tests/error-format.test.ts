@@ -112,6 +112,13 @@ describe("formatEnvIssues", () => {
     "https://example.test/#to\tken=fixture-value",
     "https://example.test/#sig=fixture-value",
     "https://s3.test/#X-Amz-Signature=fixture-value",
+    "https://example.test/#/callback?access_token=fixture-value",
+    "https://example.test/#!/callback?%69d_token=fixture-value",
+    "https://example.test/#/callback?X-Goog-Credential=fixture-value",
+    "https://[invalid]#/callback?client_secret=fixture-value",
+    "https://example.test/#/callback?to\tken=fixture-value",
+    "https://example.test/#/callback?mode=dev&refresh_token=fixture-value",
+    "https://example.test/#/callback?sig=fixture-value&mode=dev",
   ])("redacts URL fragment credentials under ordinary keys", (received) => {
     const schema = { APP_URL: string().pattern(/^http:/) };
     const options = { env: { APP_URL: received } };
@@ -128,6 +135,11 @@ describe("formatEnvIssues", () => {
     "https://example.test/?X-Amz-Algorithm=AWS4-HMAC-SHA256",
     "https://example.test/?signature_color=blue",
     "https://example.test/#section?token=label",
+    "https://example.test/#/docs?section=token",
+    "https://example.test/#/docs?note=look?token=label",
+    "https://example.test/#note=look?token=label",
+    "https://example.test/#/docs?token",
+    "https://example.test/#!/docs?mode=dev",
     "https://example.test/#token",
     "https://example.test/#section",
     "https://example.test/#mode=dev",
@@ -218,6 +230,7 @@ describe("EnvCheckError logging", () => {
     ["API_KEY", "synthetic-credential"],
     ["DATABASE_URL", "postgres://fixture:synthetic-credential@db.example.test/app"],
     ["DOWNLOAD_URL", "https://s3.test/?X-Amz-Signature=synthetic-credential"],
+    ["CALLBACK_URL", "https://example.test/#/done?token=synthetic-credential"],
   ])("does not expose raw %s through default inspection or JSON", (key, raw) => {
     try {
       validateEnv({ [key]: string().pattern(/^accepted$/) }, { env: { [key]: raw } });

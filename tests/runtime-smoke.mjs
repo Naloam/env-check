@@ -115,13 +115,14 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
     (format === "ESM"
       ? 'import { validateEnv, string } from "@naloam/env-check";'
       : 'const { validateEnv, string } = require("@naloam/env-check");') +
-      'validateEnv({API_KEY: string().minLength(80), DOWNLOAD_URL: string().pattern(/^http:/), APP_NAME: string().pattern(/^accepted$/)});',
+      'validateEnv({API_KEY: string().minLength(80), DOWNLOAD_URL: string().pattern(/^http:/), CALLBACK_URL: string().pattern(/^http:/), APP_NAME: string().pattern(/^accepted$/)});',
   ], {
     encoding: "utf8",
     env: {
       ...process.env,
       API_KEY: "synthetic-startup-credential",
       DOWNLOAD_URL: "https://s3.test/?X-Amz-Signature=fixture-signed-url",
+      CALLBACK_URL: "https://example.test/#/callback?access_token=fixture-hash-token",
       APP_NAME: "fixture\u009b2J\u202eend",
     },
   });
@@ -130,6 +131,8 @@ for (const [format, api] of [["ESM", esm], ["CJS", cjs]]) {
   assert.ok(!child.stderr.includes("synthetic-startup-credential"), format);
   assert.match(child.stderr, /DOWNLOAD_URL is invalid[^\n]*Received "\[redacted\]"/, format);
   assert.ok(!child.stderr.includes("fixture-signed-url"), format);
+  assert.match(child.stderr, /CALLBACK_URL is invalid[^\n]*Received "\[redacted\]"/, format);
+  assert.ok(!child.stderr.includes("fixture-hash-token"), format);
   assert.ok(child.stderr.includes('Received "fixture\\u009b2J\\u202eend"'), format);
   assert.ok(!child.stderr.includes("\u009b"), format);
   assert.ok(!child.stderr.includes("\u202e"), format);

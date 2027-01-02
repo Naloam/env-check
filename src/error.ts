@@ -44,7 +44,7 @@ function hasSensitiveParams(params: URLSearchParams): boolean {
   return false;
 }
 
-function hasSensitiveFragment(fragment: string): boolean {
+function hasSensitiveFragmentFields(fragment: string): boolean {
   // A fragment may carry form-style credentials (e.g. access_token=...).
   // Unlike a query, a fragment may just be an anchor or a route; only inspect
   // actual key=value fields with parameter-like names.
@@ -60,6 +60,17 @@ function hasSensitiveFragment(fragment: string): boolean {
     }
   }
   return false;
+}
+
+function hasSensitiveFragment(fragment: string): boolean {
+  if (hasSensitiveFragmentFields(fragment)) return true;
+  // Hash-based routers commonly put callback query parameters after a path,
+  // e.g. #/callback?access_token=... or #!/callback?access_token=....
+  // Restrict this extra parsing to slash-prefixed routes: a plain #section
+  // or a form field value containing a question mark is not a route query.
+  const queryStart = fragment.indexOf("?");
+  return /^!?\//.test(fragment) && queryStart !== -1 &&
+    hasSensitiveFragmentFields(fragment.slice(queryStart + 1));
 }
 
 function hasSensitiveUrlValue(received: string): boolean {
